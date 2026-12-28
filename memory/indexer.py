@@ -5,7 +5,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from memory.crud import replace_relationships, upsert_by_vault_path
+from memory.crud import archive, replace_relationships, upsert_by_vault_path
 from memory.database import get_db, init_db
 from memory.models import MemoryCreate
 
@@ -201,14 +201,14 @@ def archive_missing_vault_paths(vault_path: Path, rel_paths: list[str]) -> int:
     missing = [row["id"] for row in rows if row["vault_path"] not in keep]
     if not missing:
         return 0
+    archived = sum(1 for memory_id in missing if archive(vault_path, memory_id))
     placeholders = ",".join("?" for _ in missing)
-    db.execute(f"UPDATE memories SET archived=1 WHERE id IN ({placeholders})", missing)
     db.execute(
         f"DELETE FROM memory_relationships WHERE source_id IN ({placeholders}) OR target_id IN ({placeholders})",
         missing + missing,
     )
     db.commit()
-    return len(missing)
+    return archived
 
 
 def index_vault(vault_path: Path, apply: bool = False) -> dict:
