@@ -117,6 +117,28 @@ To search approved notes (the default):
 memory --vault ~/my-vault search "SQLite"
 ```
 
+## Check memory history for vault drift
+
+ContextLedger keeps an authoritative history snapshot for each indexed memory.
+If a Markdown file is edited, moved, or removed outside a history-aware operation,
+run a read-only check to compare the latest snapshot with the current vault:
+
+```bash
+memory --vault ~/my-vault history check
+```
+
+Check one memory by ID, or request machine-readable output:
+
+```bash
+memory --vault ~/my-vault history check <memory-id>
+memory --vault ~/my-vault history check --json
+```
+
+The command reports `clean`, `modified`, `missing`, or other actionable
+states and exits with code 1 when it finds a mismatch. It never changes or
+automatically overwrites your Markdown files. Review the result before using
+history rollback or editing the file.
+
 ## Check graph health
 
 ```bash
