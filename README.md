@@ -39,7 +39,7 @@ Your information stays in files on your own device. You can read it, edit it, an
 
 **You do not need to understand the technology behind it to understand the idea: keep your project knowledge in one place, and make it easy to find again.**
 
-> **What is available today:** ContextLedger saves information as editable Markdown files and makes it searchable on your device. Some advanced features, such as built-in version history and automatic checks for outdated notes, are planned for a future release.
+> **What is available today:** ContextLedger saves information as editable Markdown files, indexes it locally, and makes it searchable from the CLI, REST API, and MCP. The current development branch also includes recorded memory history, rollback, and read-only vault drift checks. See the release note below to distinguish released features from unreleased development work.
 
 <div align="center">
 
@@ -117,7 +117,7 @@ Not an agent — the memory layer agents use.
 
 ## Current Release
 
-**v0.1.3** — latest published release. The `main` branch is unreleased development code (`0.2.0.dev0`).
+**v0.1.3** — latest published stable release. The `main` branch is unreleased development code (`0.2.0.dev0`); it includes the v0.2 history and drift-check work, which is not yet part of the published stable release.
 
 | Capability | Status |
 |------------|--------|
@@ -130,9 +130,12 @@ Not an agent — the memory layer agents use.
 | Graph health metrics | working |
 | REST API (FastAPI) | working |
 | MCP server (stdio) | working |
+| Memory history, diffs, and rollback | available on `main` (unreleased) |
+| Read-only vault drift checks | available on `main` (unreleased) |
+| Git commits for processed vault changes | available on `main` (unreleased) |
 | Automated test suite | verified in CI |
 
-**Next:** v0.2 adds Git-backed memory history and drift checks. Install the latest stable release from GitHub Releases; `main` may contain unreleased changes.
+**Next:** v0.2 completes and stabilizes Git-backed history, drift checks, and provenance. The current `main` branch already contains the first history and drift-check implementation, but it remains development code until a tagged release is published. Install the latest stable release from GitHub Releases for production use.
 
 ## Integration Surface
 
@@ -169,6 +172,10 @@ Any agent that speaks MCP or HTTP can use ContextLedger as its memory layer. Mob
 | `memory process` | Process raw sources into knowledge notes |
 | `memory index --apply` | Index vault into SQLite |
 | `memory search "query"` | Full-text search with BM25 scores |
+| `memory history list` | List recorded memory versions |
+| `memory history diff` | Compare recorded versions |
+| `memory history rollback` | Restore a previous recorded version |
+| `memory history check` | Detect files changed outside recorded history |
 | `memory health` | Graph connectivity report |
 | `memory doctor` | Diagnose vault issues |
 | `memory serve` | Start REST API server |
