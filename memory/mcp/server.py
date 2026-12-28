@@ -408,6 +408,11 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
                 change_id=params.get("change_id"),
                 reason=params.get("reason"),
             )
+            from memory.history_sync import sync_history_entry
+
+            git_sha, git_warning = (
+                sync_history_entry(vault_path, result.entry) if result.changed else (None, None)
+            )
             return {
                 "content": [
                     {
@@ -420,6 +425,8 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
                                     "version": result.entry.version,
                                     "change_id": result.entry.change_id,
                                 },
+                                "git_commit_sha": git_sha,
+                                "git_warning": git_warning,
                             }
                         ),
                     }
