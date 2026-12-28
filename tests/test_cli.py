@@ -423,3 +423,47 @@ def test_cmd_search_keeps_approved_as_default(capsys):
 
     assert "Found 0 results" in capsys.readouterr().out
     tmp.cleanup()
+
+
+
+def test_history_check_reports_vault_drift(capsys):
+    from memory.drift import check_drift
+
+    vp, tmp = _vault()
+    note = vp / "04-Knowledge" / "tracked.md"
+    note.write_text("# Original", encoding="utf-8")
+    svc = _create_mem(vp)
+    # The helper memory snapshot in this test points at test.md; create that exact path.
+    tracked = vp / "test.md"
+    tracked.write_text("Body", encoding="utf-8")
+    tracked.write_text("Edited", encoding="utf-8")
+    args = _ns(vault=vp, memory_id="mem-1", json=False)
+    from memory.cli import _cmd_history_check
+
+    assert _cmd_history_check(args, vp) == 1
+    assert "modified" in capsys.readouterr().out
+    tmp.cleanup()
+
+
+def test_cmd_process_indexes_and_commits_changed_vault_paths(monkeypatch, capsys):
+    vp, tmp = _vault()
+    raw = vp / "raw"
+    raw.mkdir(exist_ok=True)
+    (raw / "customer-source.md").write_text(
+        "# Customer Source\\n\\nThis source discusses Python automation, memory systems, and retrieval workflows with enough detail for a summary.",
+        encoding="utf-8",
+    )
+    calls = []
+    monkeypatch.setattr(
+        "memory.cli.git_commit_with_history",
+        lambda **kwargs: calls.append(kwargs) or "commit-sha",
+    )
+    args = _ns(vault=vp, force=False, dry_run=False, limit=0)
+    cmd_process(args)
+    output = capsys.readouterr().out
+    assert "Vault files indexed" in output
+    assert calls
+    paths = {path.relative_to(vp).as_posix() for path in calls[0]["affected_paths"]}
+    assert "raw/customer-source.md" in paths
+    assert any(path.startswith("wiki/generated/") for path in paths)
+    tmp.cleanup()
