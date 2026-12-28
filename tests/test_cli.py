@@ -465,3 +465,42 @@ def test_cmd_process_indexes_and_commits_changed_vault_paths(monkeypatch, capsys
     assert "raw/customer-source.md" in paths
     assert any(path.startswith("wiki/generated/") for path in paths)
     tmp.cleanup()
+
+
+def test_cmd_index_commits_changed_indexed_files(monkeypatch, capsys):
+    vp, tmp = _vault()
+    note = vp / "04-Knowledge" / "index-me.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("# Index Me\\n\\nA useful note about local-first memory.", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(
+        "memory.cli.git_commit_with_history",
+        lambda **kwargs: calls.append(kwargs) or "commit-sha",
+    )
+    args = _ns(vault=vp, apply=True, dry_run=False)
+    cmd_index(args)
+    output = capsys.readouterr().out
+    assert "Git commits created: 1" in output
+    assert len(calls) == 1
+    assert calls[0]["change_type"] == "index"
+    assert calls[0]["affected_paths"] == [note]
+    assert calls[0]["memory_id"]
+    assert calls[0]["change_id"]
+    tmp.cleanup()
+
+
+def test_cmd_index_dry_run_does_not_commit(monkeypatch, capsys):
+    vp, tmp = _vault()
+    note = vp / "04-Knowledge" / "index-me.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text("# Index Me\\n\\nA useful note.", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(
+        "memory.cli.git_commit_with_history",
+        lambda **kwargs: calls.append(kwargs) or "commit-sha",
+    )
+    args = _ns(vault=vp, apply=False, dry_run=True)
+    cmd_index(args)
+    capsys.readouterr()
+    assert calls == []
+    tmp.cleanup()
