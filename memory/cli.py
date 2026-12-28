@@ -87,6 +87,51 @@ def cmd_process(args):
     if not results:
         print("No raw sources to process.")
         return
+
+    if not args.dry_run:
+        # Index first so every generated note has an authoritative history entry
+        # that can be correlated with its Git commit.
+        index_vault(vault_path, apply=True)
+        db = get_db(vault_path)
+        from memory.processor import slugify
+
+        for item in results:
+            if item["action"] == "skip":
+                continue
+            note_rel = item.get("note")
+            if not note_rel:
+                continue
+            memory = db.execute(
+                "SELECT id, title FROM memories WHERE vault_path=? AND archived=0",
+                (note_rel,),
+            ).fetchone()
+            if not memory:
+                print(f"warning: generated note was not indexed: {note_rel}", file=sys.stderr)
+                continue
+            history = db.execute(
+                "SELECT change_id FROM memory_history WHERE memory_id=? ORDER BY version DESC LIMIT 1",
+                (memory["id"],),
+            ).fetchone()
+            if not history:
+                print(f"warning: no history entry for generated note: {note_rel}", file=sys.stderr)
+                continue
+            affected = [
+                vault_path / item["source"],
+                vault_path / note_rel,
+                *[
+                    vault_path / config.HUB_DIR / f"{slugify(hub)}.md"
+                    for hub in item.get("hubs", [])
+                ],
+            ]
+            git_commit_with_history(
+                vault_path=vault_path,
+                affected_paths=affected,
+                change_id=history["change_id"],
+                memory_id=memory["id"],
+                change_type="process",
+                memory_title=memory["title"],
+            )
+
     for r in results:
         if r["action"] == "skip":
             print(f"  skip  {r['source']}")
@@ -95,6 +140,8 @@ def cmd_process(args):
                 f"  {r['action']:<6} {r['source']} -> {r.get('note', '')} [{', '.join(r.get('hubs', []))}]"
             )
     print(f"Processed: {len(results)}")
+    if not args.dry_run:
+        print("Vault files indexed; Git commits created for changed files when the vault is a Git repository.")
 
 
 def cmd_index(args):
