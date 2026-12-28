@@ -5,8 +5,8 @@ from pathlib import Path
 from typing import Optional
 
 from memory.database import get_db
-from memory.models import MemoryCreate, MemoryResponse, MemoryUpdate
 from memory.history import HistoryService
+from memory.models import MemoryCreate, MemoryResponse, MemoryUpdate
 
 
 def _row_to_memory(row) -> MemoryResponse:
