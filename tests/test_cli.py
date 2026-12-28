@@ -355,3 +355,29 @@ def test_restore_vault_snapshot_rejects_path_traversal(tmp_path):
             tmp_path,
             {"vault_path": "../outside.md", "content": "# Unsafe"},
         )
+
+
+
+def test_remove_vault_snapshot_deletes_tombstoned_markdown(tmp_path):
+    from memory.cli import _remove_vault_snapshot
+
+    target = tmp_path / "notes" / "deleted.md"
+    target.parent.mkdir()
+    target.write_text("# Deleted", encoding="utf-8")
+
+    removed = _remove_vault_snapshot(
+        tmp_path,
+        {"vault_path": "notes/deleted.md", "deleted": True},
+    )
+    assert removed == target
+    assert not target.exists()
+
+
+def test_remove_vault_snapshot_rejects_path_traversal(tmp_path):
+    from memory.cli import _remove_vault_snapshot
+
+    with pytest.raises(ValueError, match="escapes"):
+        _remove_vault_snapshot(
+            tmp_path,
+            {"vault_path": "../outside.md", "deleted": True},
+        )
