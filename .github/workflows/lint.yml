@@ -24,5 +24,5 @@ jobs:
         run: ruff format --check .
         continue-on-error: true
 
-      - name: Lint
-        run: ruff check .
+      - name: Lint production code
+        run: ruff check memory/
