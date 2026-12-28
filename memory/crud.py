@@ -194,10 +194,20 @@ def upsert_by_vault_path(vault_path_root: Path, vault_path: str, m: MemoryCreate
         )
         update(vault_path_root, existing.id, um)
         db = get_db(vault_path_root)
+        current = db.execute("SELECT status FROM memories WHERE id=?", (existing.id,)).fetchone()
+        if current and current["status"] != m.status:
+            HistoryService(db).change_status(
+                memory_id=existing.id,
+                new_status=m.status,
+                expected_version=_current_history_version(db, existing.id),
+                actor_type="system",
+                executed_by="indexer.upsert",
+                reason="Status synchronized from vault frontmatter",
+            )
         db.execute(
-            """UPDATE memories SET status=?, content_hash=?, source_type=?, source_uri=?,
+            """UPDATE memories SET content_hash=?, source_type=?, source_uri=?,
                captured_at=?, confidentiality=? WHERE id=?""",
-            (m.status, m.content_hash, m.source_type, m.source_uri,
+            (m.content_hash, m.source_type, m.source_uri,
              m.captured_at, m.confidentiality, existing.id),
         )
         db.commit()
