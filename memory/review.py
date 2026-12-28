@@ -101,15 +101,6 @@ def transition(vault_path: Path, item_id: str, target: str, superseded_by: str |
     return destination
 
 
-def git_commit(vault_path: Path, prefix: str, item_id: str) -> None:
-    if not (vault_path / ".git").exists():
-        return
-    subprocess.run(["git", "add", "--", "."], cwd=vault_path, check=True)
-    result = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=vault_path)
-    if result.returncode:
-        subprocess.run(["git", "commit", "-m", f"{prefix}: {item_id}"], cwd=vault_path, check=True)
-
-
 def git_commit_with_history(
     vault_path: Path,
     affected_paths: list[Path],
@@ -123,28 +114,48 @@ def git_commit_with_history(
     Uses git commit --only for isolation. Preserves pre-existing staged changes.
     """
     try:
+        root = Path(vault_path).resolve()
         # Check if git is available
         result = subprocess.run(
             ["git", "rev-parse", "--git-dir"],
-            cwd=vault_path,
+            cwd=root,
             capture_output=True,
             text=True,
         )
         if result.returncode != 0:
             return None  # Not a git repo
 
-        # Stage only affected paths
+        # Normalize and validate every path before passing it to Git. This
+        # prevents callers from accidentally committing files outside the vault.
+        root = Path(vault_path).resolve()
+        relative_paths = []
         for path in affected_paths:
+            candidate = Path(path)
+            if not candidate.is_absolute():
+                candidate = root / candidate
+            resolved = candidate.resolve(strict=False)
+            try:
+                relative = resolved.relative_to(root)
+            except ValueError as exc:
+                raise ValueError(f"Git path is outside the vault: {path}") from exc
+            relative_paths.append(relative.as_posix())
+
+        relative_paths = list(dict.fromkeys(relative_paths))
+        if not relative_paths:
+            return None
+
+        # Stage only affected paths, including tracked paths that were deleted.
+        for path in relative_paths:
             subprocess.run(
-                ["git", "add", "--", str(path)],
-                cwd=vault_path,
+                ["git", "add", "--", path],
+                cwd=root,
                 check=True,
             )
 
-        # Check for changes in affected paths
+        # Check for changes in affected paths.
         result = subprocess.run(
-            ["git", "diff", "--cached", "--quiet", "--"] + [str(p) for p in affected_paths],
-            cwd=vault_path,
+            ["git", "diff", "--cached", "--quiet", "--", *relative_paths],
+            cwd=root,
         )
 
         if result.returncode == 0:
@@ -156,7 +167,7 @@ def git_commit_with_history(
         # Commit with --only for isolation
         result = subprocess.run(
             ["git", "commit", "--only", "-m", message, "--"] + [str(p) for p in affected_paths],
-            cwd=vault_path,
+            cwd=root,
             capture_output=True,
             text=True,
         )
@@ -169,7 +180,7 @@ def git_commit_with_history(
         # Get commit SHA
         sha_result = subprocess.run(
             ["git", "rev-parse", "HEAD"],
-            cwd=vault_path,
+            cwd=root,
             capture_output=True,
             text=True,
         )
