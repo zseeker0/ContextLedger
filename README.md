@@ -71,7 +71,7 @@ memory --help
 
 The PowerShell installer creates an isolated environment under `%LOCALAPPDATA%\ContextLedger\venv` and adds `%USERPROFILE%\.local\bin` to your user PATH. Restart an existing terminal if it does not pick up the PATH change.
 
-The installer creates an isolated virtual environment under `~/.local/share/contextledger/venv` and installs the `memory` and `cl-context` commands under `~/.local/bin`. If your shell cannot find `memory`, add `~/.local/bin` to your PATH as described in the [quickstart](docs/quickstart.md#-localbin-not-on-path).
+On Linux and Termux, the installer creates an isolated virtual environment under `~/.local/share/contextledger/venv` and installs the `memory` and `cl-context` commands under `~/.local/bin`. If your shell cannot find `memory`, add `~/.local/bin` to your PATH as described in the [quickstart](docs/quickstart.md#-localbin-not-on-path).
 
 **Termux (Android):** Install build prerequisites first, then see [docs/quickstart.md](docs/quickstart.md#termux-android) for full instructions:
 
@@ -130,7 +130,7 @@ Not an agent — the memory layer agents use.
 | Graph health metrics | working |
 | REST API (FastAPI) | working |
 | MCP server (stdio) | working |
-| 93 tests passing | verified |
+| Automated test suite | verified in CI |
 
 **Next:** v0.2 adds Git-backed memory history and drift checks. Install the latest stable release from GitHub Releases; `main` may contain unreleased changes.
 
@@ -220,7 +220,7 @@ Every release includes tests, demo updates, and docs updates.
 pytest -q
 ```
 
-93 tests covering CLI, API, MCP, search, graph, processor, and integration.
+Automated tests cover CLI, API, MCP, search, graph, processor, and integration.
 
 ## Documentation
 
