@@ -112,7 +112,12 @@ def cmd_index(args):
 
 def cmd_search(args):
     vault_path = args.vault or default_vault_path()
-    results, total = search(vault_path, q=args.query, limit=args.limit)
+    results, total = search(
+        vault_path,
+        q=args.query,
+        limit=args.limit,
+        status=getattr(args, "status", "approved"),
+    )
     print(f"Found {total} results:")
     for mem in results:
         print(f"  [{mem.type}] {mem.title} (score: {getattr(mem, 'score', 'N/A')})")
@@ -505,6 +510,11 @@ def main():
     p_search = sub.add_parser("search", help="Search memories")
     p_search.add_argument("query", help="Search query")
     p_search.add_argument("--limit", type=int, default=10)
+    p_search.add_argument(
+        "--status",
+        default="approved",
+        help="Filter by memory status (default: approved; use verified-auto for processed notes)",
+    )
 
     sub.add_parser("pending", help="List drafts pending review")
     p_review = sub.add_parser("review", help="Review pending drafts")
