@@ -381,3 +381,45 @@ def test_remove_vault_snapshot_rejects_path_traversal(tmp_path):
             tmp_path,
             {"vault_path": "../outside.md", "deleted": True},
         )
+
+
+
+def test_cmd_search_can_find_verified_auto_notes(capsys):
+    from memory.indexer import index_vault
+
+    vp, tmp = _vault()
+    generated = vp / "wiki" / "generated" / "sqlite-search.md"
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    generated.write_text(
+        "---\ntitle: SQLite Search\nstatus: verified-auto\n---\n\n"
+        "# SQLite Search\nGenerated notes use SQLite FTS5.\n",
+        encoding="utf-8",
+    )
+    index_vault(vp, apply=True)
+
+    args = _ns(vault=vp, query="SQLite", limit=10, status="verified-auto")
+    cmd_search(args)
+
+    captured = capsys.readouterr().out
+    assert "Found 1 results" in captured
+    assert "SQLite Search" in captured
+    tmp.cleanup()
+
+
+def test_cmd_search_keeps_approved_as_default(capsys):
+    vp, tmp = _vault()
+    generated = vp / "wiki" / "generated" / "unapproved.md"
+    generated.parent.mkdir(parents=True, exist_ok=True)
+    generated.write_text(
+        "---\ntitle: Unapproved Note\nstatus: verified-auto\n---\n\n"
+        "# Unapproved Note\nSQLite content.\n",
+        encoding="utf-8",
+    )
+    from memory.indexer import index_vault
+
+    index_vault(vp, apply=True)
+    args = _ns(vault=vp, query="SQLite", limit=10)
+    cmd_search(args)
+
+    assert "Found 0 results" in capsys.readouterr().out
+    tmp.cleanup()

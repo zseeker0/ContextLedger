@@ -84,7 +84,7 @@ memory init ~/my-vault
 memory --vault ~/my-vault capture file my-notes.md
 memory --vault ~/my-vault process
 memory --vault ~/my-vault index --apply
-memory --vault ~/my-vault search "SQLite"
+memory --vault ~/my-vault search "SQLite" --status verified-auto
 memory --vault ~/my-vault health
 memory --vault ~/my-vault doctor
 ```
