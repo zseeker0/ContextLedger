@@ -4,7 +4,9 @@
 import argparse
 import getpass
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 from memory import config
@@ -292,6 +294,42 @@ def _cmd_history_diff(args, service):
     return 0
 
 
+
+def _restore_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
+    """Atomically restore the Markdown file represented by a history snapshot."""
+    relative_path = snapshot.get("vault_path")
+    content = snapshot.get("content")
+    if not relative_path or not isinstance(content, str):
+        return None
+
+    root = Path(vault_path).resolve()
+    destination = (root / relative_path).resolve()
+    try:
+        destination.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Snapshot vault_path escapes the vault directory") from exc
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".rollback.tmp",
+            delete=False,
+        ) as temp_file:
+            temp_name = temp_file.name
+            temp_file.write(content)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_name, destination)
+    finally:
+        if temp_name and os.path.exists(temp_name):
+            os.unlink(temp_name)
+    return destination
+
 def _cmd_history_rollback(args, service, vault_path):
     if args.expected_version is None:
         entries = service.get_log(memory_id=args.memory_id, limit=1)
@@ -340,8 +378,13 @@ def _cmd_history_rollback(args, service, vault_path):
     git_warning = None
 
     if result.changed and result.entry.snapshot.get("vault_path"):
-        vault_file = Path(vault_path) / result.entry.snapshot["vault_path"]
-        if vault_file.exists():
+        try:
+            vault_file = _restore_vault_snapshot(Path(vault_path), result.entry.snapshot)
+        except (OSError, ValueError) as exc:
+            print(f"error: database rollback succeeded but vault restore failed: {exc}", file=sys.stderr)
+            return 3
+
+        if vault_file is not None:
             git_sha = git_commit_with_history(
                 vault_path=Path(vault_path),
                 affected_paths=[vault_file],
