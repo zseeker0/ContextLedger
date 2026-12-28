@@ -19,7 +19,13 @@ from memory import config
 from memory.crud import archive, create, get, get_stats, update
 from memory.database import get_db, init_db
 from memory.entity import extract_entities
-from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
+from memory.history import (
+    DeletedMemoryError,
+    HistoryService,
+    InvalidTransitionError,
+    MemoryNotFoundError,
+    VersionConflictError,
+)
 from memory.indexer import index_vault
 from memory.models import (
     HistoryEntryResponse,
@@ -166,7 +172,12 @@ def get_memory(mid: str, _=Depends(verify_token)):
 
 @app.put("/v1/memories/{mid}", response_model=MemoryResponse)
 def update_memory(mid: str, m: MemoryUpdate, _=Depends(verify_token)):
-    mem = update(VAULT_PATH, mid, m)
+    try:
+        mem = update(VAULT_PATH, mid, m)
+    except (DeletedMemoryError, InvalidTransitionError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except VersionConflictError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not mem:
         raise HTTPException(404, "Memory not found")
     return mem
