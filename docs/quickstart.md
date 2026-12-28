@@ -181,8 +181,9 @@ EOF
 memory init ~/my-vault
 memory --vault ~/my-vault capture file example.md
 memory --vault ~/my-vault process
+# Process automatically indexes generated notes; this is safe to rerun if needed.
 memory --vault ~/my-vault index --apply
-memory --vault ~/my-vault search "local-first"
+memory --vault ~/my-vault search "local-first" --status verified-auto
 memory --vault ~/my-vault health
 memory --vault ~/my-vault doctor
 ```
