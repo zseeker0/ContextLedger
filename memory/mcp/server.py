@@ -111,8 +111,7 @@ def handle_request(request: dict) -> dict:
         ]
         if READ_ONLY:
             tools = [t for t in tools if t["name"] not in {"capture_content", "process_sources", "index_vault"}]
-        else:
-            tools.extend(HISTORY_TOOLS)
+        tools.extend(HISTORY_TOOLS)
         return {
             "jsonrpc": "2.0",
             "id": request_id,
