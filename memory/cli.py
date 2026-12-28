@@ -140,13 +140,38 @@ def cmd_review(args):
         print(f"\n[{item['id']}] {item['title']}\n{item['preview']}")
 
 
+def _commit_review_history(vault_path: Path, destination: Path, change_type: str) -> None:
+    """Commit only the file for the history entry created by a review transition."""
+    db = get_db(vault_path)
+    relative_path = destination.relative_to(vault_path).as_posix()
+    memory = db.execute(
+        "SELECT id, title FROM memories WHERE vault_path=? AND archived=0",
+        (relative_path,),
+    ).fetchone()
+    if not memory:
+        return
+    history = db.execute(
+        "SELECT change_id FROM memory_history WHERE memory_id=? ORDER BY version DESC LIMIT 1",
+        (memory["id"],),
+    ).fetchone()
+    if not history:
+        return
+    git_commit_with_history(
+        vault_path=vault_path,
+        affected_paths=[destination],
+        change_id=history["change_id"],
+        memory_id=memory["id"],
+        change_type=change_type,
+        memory_title=memory["title"],
+    )
+
+
 def _transition(args, target):
-    from memory.review import git_commit, transition
+    from memory.review import transition
 
     vault_path = args.vault or default_vault_path()
     destination = transition(vault_path, args.id, target, getattr(args, "replacement", None))
-    prefix = {"approved": "approve", "rejected": "reject", "superseded": "supersede"}[target]
-    git_commit(vault_path, prefix, args.id)
+    _commit_review_history(vault_path, destination, target)
     print(f"{target.title()}: {destination.relative_to(vault_path)}")
 
 
@@ -159,12 +184,13 @@ def cmd_reject(args):
 
 
 def cmd_supersede(args):
-    from memory.review import git_commit, transition
+    from memory.review import transition
 
     vault_path = args.vault or default_vault_path()
-    transition(vault_path, args.replacement, "approved")
+    replacement_path = transition(vault_path, args.replacement, "approved")
     destination = transition(vault_path, args.id, "superseded", args.replacement)
-    git_commit(vault_path, "supersede", f"{args.id}-by-{args.replacement}")
+    _commit_review_history(vault_path, replacement_path, "approved")
+    _commit_review_history(vault_path, destination, "superseded")
     print(f"Superseded: {destination.relative_to(vault_path)} -> {args.replacement}")
 
 
