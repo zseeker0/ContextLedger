@@ -6,6 +6,7 @@ from typing import Optional
 
 from memory.database import get_db
 from memory.models import MemoryCreate, MemoryResponse, MemoryUpdate
+from memory.history import HistoryService
 
 
 def _row_to_memory(row) -> MemoryResponse:
@@ -33,35 +34,58 @@ def _row_to_memory(row) -> MemoryResponse:
     )
 
 
+def _history_snapshot(row, **overrides) -> dict:
+    snapshot = {
+        "schema_version": 1,
+        "title": row["title"],
+        "content": row["content"],
+        "status": row["status"] if "status" in row.keys() else "approved",
+        "tags": json.loads(row["tags"]) if row["tags"] else [],
+        "importance": row["importance"],
+        "vault_path": row["vault_path"],
+        "deleted": bool(row["deleted_at"]) if "deleted_at" in row.keys() else bool(row["archived"]),
+    }
+    snapshot.update(overrides)
+    return snapshot
+
+
+def _current_history_version(db, memory_id: str) -> int:
+    row = db.execute(
+        "SELECT COALESCE(MAX(version), 0) FROM memory_history WHERE memory_id=?",
+        (memory_id,),
+    ).fetchone()
+    return int(row[0])
+
+
 def create(vault_path: Path, m: MemoryCreate) -> MemoryResponse:
     db = get_db(vault_path)
     mid = str(uuid.uuid4())
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    db.execute(
-        """INSERT INTO memories
-           (id, type, title, content, source, importance, tags, created_at, updated_at,
-            vault_path, content_hash, status, source_type, source_uri, captured_at, confidentiality)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            mid,
-            m.type,
-            m.title,
-            m.content,
-            m.source,
-            m.importance,
-            json.dumps(m.tags),
-            now,
-            now,
-            m.vault_path,
-            m.content_hash,
-            m.status,
-            m.source_type,
-            m.source_uri,
-            m.captured_at,
-            m.confidentiality,
-        ),
+    snapshot = {
+        "schema_version": 1,
+        "title": m.title,
+        "content": m.content,
+        "status": m.status,
+        "tags": m.tags,
+        "importance": m.importance,
+        "vault_path": m.vault_path,
+        "deleted": False,
+    }
+    HistoryService(db).create_memory(
+        memory_id=mid,
+        snapshot=snapshot,
+        actor_type="system",
+        executed_by="crud.create",
+        reason="Created through the public CRUD interface",
+        memory_fields={
+            "type": m.type,
+            "source": m.source,
+            "content_hash": m.content_hash,
+            "source_type": m.source_type,
+            "source_uri": m.source_uri,
+            "captured_at": m.captured_at,
+            "confidentiality": m.confidentiality,
+        },
     )
-    db.commit()
     row = db.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone()
     return _row_to_memory(row)
 
@@ -84,7 +108,6 @@ def update(vault_path: Path, mid: str, m: MemoryUpdate) -> Optional[MemoryRespon
     existing = db.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone()
     if not existing:
         return None
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     fields = {}
     for field in ("type", "title", "content", "source", "importance", "vault_path"):
         val = getattr(m, field, None)
@@ -94,22 +117,45 @@ def update(vault_path: Path, mid: str, m: MemoryUpdate) -> Optional[MemoryRespon
         fields["tags"] = json.dumps(m.tags)
     if not fields:
         return _row_to_memory(existing)
-    fields["updated_at"] = now
-    set_clause = ", ".join(f"{k}=?" for k in fields)
-    db.execute(f"UPDATE memories SET {set_clause} WHERE id=?", list(fields.values()) + [mid])
-    db.commit()
+
+    snapshot = _history_snapshot(existing)
+    for key, value in fields.items():
+        if key in {"title", "content", "importance", "vault_path"}:
+            snapshot[key] = value
+        elif key == "tags":
+            snapshot["tags"] = json.loads(value)
+    version = _current_history_version(db, mid)
+    HistoryService(db).update_memory(
+        memory_id=mid,
+        snapshot=snapshot,
+        expected_version=version,
+        actor_type="system",
+        executed_by="crud.update",
+        reason="Updated through the public CRUD interface",
+    )
+    # These legacy columns are deliberately outside the v0.2 snapshot contract.
+    # Keep their existing behavior without changing the tracked history fields.
+    legacy = {k: v for k, v in fields.items() if k in {"type", "source"}}
+    if legacy:
+        clause = ", ".join(f"{key}=?" for key in legacy)
+        db.execute(f"UPDATE memories SET {clause} WHERE id=?", [*legacy.values(), mid])
+        db.commit()
     return _row_to_memory(db.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone())
 
 
 def archive(vault_path: Path, mid: str) -> bool:
     db = get_db(vault_path)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    cur = db.execute(
-        "UPDATE memories SET archived=1, deleted_at=?, updated_at=? WHERE id=? AND archived=0",
-        (now, now, mid),
+    existing = db.execute("SELECT * FROM memories WHERE id=? AND archived=0", (mid,)).fetchone()
+    if not existing:
+        return False
+    HistoryService(db).delete_memory(
+        memory_id=mid,
+        expected_version=_current_history_version(db, mid),
+        actor_type="system",
+        executed_by="crud.archive",
+        reason="Archived through the public CRUD interface",
     )
-    db.commit()
-    return cur.rowcount > 0
+    return True
 
 
 def find_by_vault_path(vault_path_root: Path, vault_path: str) -> Optional[MemoryResponse]:
