@@ -11,6 +11,7 @@ from pathlib import Path
 
 from memory import config
 from memory.database import get_db
+from memory.drift import check_drift
 from memory.doctor import check as doctor_check
 from memory.graph import health as graph_health
 from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
@@ -250,6 +251,8 @@ def cmd_history(args):
         return _cmd_history_diff(args, service)
     elif args.history_cmd == "rollback":
         return _cmd_history_rollback(args, service, vault_path)
+    elif args.history_cmd == "check":
+        return _cmd_history_check(args, vault_path)
     else:
         print("error: history command required (list, diff, rollback)", file=sys.stderr)
         return 1
@@ -325,6 +328,28 @@ def _cmd_history_diff(args, service):
 
     return 0
 
+
+
+
+def _cmd_history_check(args, vault_path):
+    """Report vault files that diverge from their latest recorded snapshots."""
+    try:
+        results = check_drift(Path(vault_path), memory_id=args.memory_id)
+    except (OSError, ValueError) as exc:
+        print(f"error: unable to check vault history: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps({"results": results, "total": len(results)}, indent=2))
+    elif not results:
+        print("No recorded history found.")
+    else:
+        for item in results:
+            print(f"{item['status']:<20} {item['memory_id']}  {item.get('vault_path') or '(no path)'}")
+            print(f"  {item['message']}")
+        drifted = sum(item["status"] != "clean" for item in results)
+        print(f"Checked: {len(results)} | Issues: {drifted}")
+    return 1 if any(item["status"] != "clean" for item in results) else 0
 
 
 def _restore_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
@@ -555,6 +580,10 @@ def main():
     history_diff.add_argument("version_a", type=int, help="First version")
     history_diff.add_argument("version_b", type=int, help="Second version")
     history_diff.add_argument("--json", action="store_true")
+
+    history_check = history_sub.add_parser("check", help="Check vault files against recorded history")
+    history_check.add_argument("memory_id", nargs="?", help="Optional memory ID")
+    history_check.add_argument("--json", action="store_true")
 
     history_rollback = history_sub.add_parser("rollback", help="Rollback to a version")
     history_rollback.add_argument("memory_id", help="Memory ID")
