@@ -538,6 +538,31 @@ class HistoryService:
                 self.db.commit()
                 raise VersionConflictError(expected_version, current_version)
             
+            # Every non-create mutation must target an existing memory.
+            # Check this inside the same write transaction to prevent orphan history rows.
+            memory_row = self.db.execute(
+                "SELECT status, deleted_at FROM memories WHERE id = ?",
+                (memory_id,),
+            ).fetchone()
+            if change_type != "create" and memory_row is None:
+                raise MemoryNotFoundError(f"Memory {memory_id} not found")
+
+            if change_type in ("update", "status_change") and memory_row["deleted_at"] is not None:
+                raise DeletedMemoryError(f"Memory {memory_id} is deleted")
+
+            # Status changes must use the explicit transition operation. Rollbacks
+            # are intentionally exempt because they restore a historical snapshot.
+            if change_type == "update" and memory_row is not None:
+                if snapshot["status"] != memory_row["status"]:
+                    raise InvalidTransitionError(
+                        "Status changes must use change_status()"
+                    )
+            if change_type == "status_change" and memory_row is not None:
+                if snapshot["status"] not in VALID_TRANSITIONS.get(memory_row["status"], set()):
+                    raise InvalidTransitionError(
+                        f"Cannot transition from {memory_row['status']} to {snapshot['status']}"
+                    )
+
             # Check for no-op (compare with current snapshot)
             if change_type in ("update", "status_change"):
                 current_row = self.db.execute(
