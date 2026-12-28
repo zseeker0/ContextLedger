@@ -151,3 +151,24 @@ def test_history_routes_require_configured_bearer_token(client, service, monkeyp
     headers = {"Authorization": "Bearer test-secret"}
     response = client.get(routes[0][1], headers=headers)
     assert response.status_code == 200
+
+
+def test_list_history_total_is_not_page_length(client, service):
+    service.create_memory(
+        memory_id="paged-memory",
+        snapshot=_make_snapshot(title="V1"),
+        actor_type="system",
+        executed_by="test",
+    )
+    service.update_memory(
+        memory_id="paged-memory",
+        snapshot=_make_snapshot(title="V2"),
+        expected_version=1,
+        actor_type="system",
+        executed_by="test",
+    )
+    response = client.get("/v1/memories/paged-memory/history?limit=1&offset=0")
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["entries"]) == 1
+    assert data["total"] == 2
