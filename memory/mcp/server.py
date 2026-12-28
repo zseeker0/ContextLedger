@@ -111,7 +111,10 @@ def handle_request(request: dict) -> dict:
         ]
         if READ_ONLY:
             tools = [t for t in tools if t["name"] not in {"capture_content", "process_sources", "index_vault"}]
-        tools.extend(HISTORY_TOOLS)
+        history_tools = HISTORY_TOOLS
+        if READ_ONLY:
+            history_tools = [t for t in HISTORY_TOOLS if t["name"] != "rollback_memory"]
+        tools.extend(history_tools)
         return {
             "jsonrpc": "2.0",
             "id": request_id,
