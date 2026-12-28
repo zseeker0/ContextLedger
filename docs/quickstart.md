@@ -56,7 +56,7 @@ python -m ruff check memory/
 
 If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process Bypass` for the current session, or invoke `.venv\Scripts\python.exe -m pip ...` directly without activation.
 
-The installer creates an isolated environment and places the `memory` command in `~/.local/bin`. If the command is not found, follow [the PATH troubleshooting step](#-localbin-not-on-path).
+On Linux and Termux, the installer creates an isolated environment and places the `memory` command in `~/.local/bin`. If the command is not found, follow [the PATH troubleshooting step](#-localbin-not-on-path).
 
 ## Create a vault
 
