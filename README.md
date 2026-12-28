@@ -1,5 +1,7 @@
 <div align="center">
 
+![ContextLedger — Project Banner](docs/WhatsApp%20Image%202026-12-27%20at%208.25.16%20PM.jpeg)
+
 # ContextLedger
 
 ### Git for AI memory.
