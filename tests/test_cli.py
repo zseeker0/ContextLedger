@@ -330,3 +330,28 @@ def test_history_no_cmd(capsys):
     result = cmd_history(args)
     assert result == 1
     tmp.cleanup()
+
+
+def test_restore_vault_snapshot_writes_markdown_atomically(tmp_path):
+    from memory.cli import _restore_vault_snapshot
+
+    restored = _restore_vault_snapshot(
+        tmp_path,
+        {
+            "vault_path": "notes/example.md",
+            "content": "---\\ntitle: Original\\nstatus: approved\\n---\\n\\n# Original\\n",
+        },
+    )
+    assert restored == tmp_path / "notes/example.md"
+    assert restored.read_text(encoding="utf-8").startswith("---\\ntitle: Original")
+    assert not list(restored.parent.glob("*.rollback.tmp"))
+
+
+def test_restore_vault_snapshot_rejects_path_traversal(tmp_path):
+    from memory.cli import _restore_vault_snapshot
+
+    with pytest.raises(ValueError, match="escapes"):
+        _restore_vault_snapshot(
+            tmp_path,
+            {"vault_path": "../outside.md", "content": "# Unsafe"},
+        )
