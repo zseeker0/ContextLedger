@@ -194,16 +194,9 @@ def upsert_by_vault_path(vault_path_root: Path, vault_path: str, m: MemoryCreate
         )
         update(vault_path_root, existing.id, um)
         db = get_db(vault_path_root)
-        current = db.execute("SELECT status FROM memories WHERE id=?", (existing.id,)).fetchone()
-        if current and current["status"] != m.status:
-            HistoryService(db).change_status(
-                memory_id=existing.id,
-                new_status=m.status,
-                expected_version=_current_history_version(db, existing.id),
-                actor_type="system",
-                executed_by="indexer.upsert",
-                reason="Status synchronized from vault frontmatter",
-            )
+        # Review status changes are recorded by memory.review.transition().
+        # Indexing pipeline states (captured/processed/verified-auto) are not
+        # review transitions and must not be forced through the review state machine.
         db.execute(
             """UPDATE memories SET content_hash=?, source_type=?, source_uri=?,
                captured_at=?, confidentiality=? WHERE id=?""",
