@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="300" viewBox="0 0 1200 300" role="img" aria-labelledby="title desc">
+  <title id="title">ContextLedger memory workflow</title>
+  <desc id="desc">Capture, process, link, index, and serve project knowledge locally to AI agents.</desc>
+  <defs>
+    <linearGradient id="line" x1="0" x2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#6366f1"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <style>
+      .bg{fill:#0b1220}.node{fill:#111d31;stroke:#2563eb;stroke-width:1.5}.label{font:600 20px system-ui,sans-serif;fill:#e5f4ff}.sub{font:14px system-ui,sans-serif;fill:#91a9c4}
+      .path{fill:none;stroke:url(#line);stroke-width:4;stroke-linecap:round;stroke-dasharray:10 13;animation:flow 2.4s linear infinite}
+      .pulse{fill:#67e8f9;filter:url(#glow);transform-box:fill-box;transform-origin:center;animation:pulse 1.8s ease-in-out infinite}
+      @keyframes flow{to{stroke-dashoffset:-46}} @keyframes pulse{0%,100%{opacity:.45;transform:scale(.75)}50%{opacity:1;transform:scale(1.25)}}
+      @media(prefers-reduced-motion:reduce){.path,.pulse{animation:none}}
+    </style>
+  </defs>
+  <rect class="bg" width="1200" height="300" rx="22"/>
+  <text x="48" y="55" fill="#67e8f9" font-family="system-ui,sans-serif" font-size="14" font-weight="700" letter-spacing="3">LOCAL-FIRST AI MEMORY</text>
+  <text x="48" y="91" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="27" font-weight="700">From scattered sources to searchable knowledge</text>
+  <path class="path" d="M160 178 H1040"/>
+  <g><rect class="node" x="50" y="135" width="180" height="86" rx="15"/><circle class="pulse" cx="140" cy="135" r="5"/><text class="label" x="140" y="174" text-anchor="middle">Capture</text><text class="sub" x="140" y="198" text-anchor="middle">Sources</text></g>
+  <g><rect class="node" x="285" y="135" width="180" height="86" rx="15"/><circle class="pulse" cx="375" cy="135" r="5" style="animation-delay:.25s"/><text class="label" x="375" y="174" text-anchor="middle">Process</text><text class="sub" x="375" y="198" text-anchor="middle">Knowledge notes</text></g>
+  <g><rect class="node" x="520" y="135" width="180" height="86" rx="15"/><circle class="pulse" cx="610" cy="135" r="5" style="animation-delay:.5s"/><text class="label" x="610" y="174" text-anchor="middle">Link</text><text class="sub" x="610" y="198" text-anchor="middle">Knowledge graph</text></g>
+  <g><rect class="node" x="755" y="135" width="180" height="86" rx="15"/><circle class="pulse" cx="845" cy="135" r="5" style="animation-delay:.75s"/><text class="label" x="845" y="174" text-anchor="middle">Index</text><text class="sub" x="845" y="198" text-anchor="middle">SQLite + FTS5</text></g>
+  <g><rect class="node" x="990" y="135" width="160" height="86" rx="15"/><circle class="pulse" cx="1070" cy="135" r="5" style="animation-delay:1s"/><text class="label" x="1070" y="174" text-anchor="middle">Serve</text><text class="sub" x="1070" y="198" text-anchor="middle">CLI · API · MCP</text></g>
+  <text x="600" y="265" fill="#91a9c4" font-family="system-ui,sans-serif" font-size="14" text-anchor="middle">Markdown stays human-readable · SQLite makes retrieval fast · Your data stays local</text>
+</svg>
