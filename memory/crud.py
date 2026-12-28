@@ -150,7 +150,11 @@ def update(vault_path: Path, mid: str, m: MemoryUpdate) -> Optional[MemoryRespon
     legacy = {k: v for k, v in fields.items() if k in {"type", "source"}}
     if legacy:
         clause = ", ".join(f"{key}=?" for key in legacy)
-        db.execute(f"UPDATE memories SET {clause} WHERE id=?", [*legacy.values(), mid])
+        now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        db.execute(
+            f"UPDATE memories SET {clause}, updated_at=? WHERE id=?",
+            [*legacy.values(), now, mid],
+        )
         db.commit()
     return _row_to_memory(db.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone())
 
