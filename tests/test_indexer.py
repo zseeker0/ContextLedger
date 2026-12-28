@@ -59,3 +59,31 @@ def test_index_vault_dry_run():
         assert stats["files"] >= 1
         for r in stats["results"]:
             assert r["action"] == "dry-run"
+
+
+
+def test_missing_vault_file_is_archived_with_history():
+    from memory.database import get_db
+
+    with tempfile.TemporaryDirectory() as tmp:
+        vp = Path(tmp) / "vault"
+        init_vault(vp)
+        note = vp / "04-Knowledge" / "history-note.md"
+        note.write_text("# History Note\n\nTracked content.", encoding="utf-8")
+
+        index_vault(vp, apply=True)
+        db = get_db(vp)
+        row = db.execute("SELECT id FROM memories WHERE vault_path=?", ("04-Knowledge/history-note.md",)).fetchone()
+        assert row is not None
+        memory_id = row["id"]
+        first = db.execute("SELECT change_type FROM memory_history WHERE memory_id=?", (memory_id,)).fetchall()
+        assert [item["change_type"] for item in first] == ["create"]
+
+        note.unlink()
+        index_vault(vp, apply=True)
+
+        archived = db.execute("SELECT archived, deleted_at FROM memories WHERE id=?", (memory_id,)).fetchone()
+        assert archived["archived"] == 1
+        assert archived["deleted_at"] is not None
+        changes = db.execute("SELECT change_type FROM memory_history WHERE memory_id=? ORDER BY version", (memory_id,)).fetchall()
+        assert [item["change_type"] for item in changes] == ["create", "delete"]
