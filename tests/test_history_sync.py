@@ -59,3 +59,29 @@ def test_sync_history_entry_rejects_path_traversal(tmp_path, monkeypatch):
     assert sha is None
     assert "escapes" in warning
     assert calls == []
+
+
+
+def test_sync_history_entry_removes_previous_path_when_rollback_moves_memory(tmp_path, monkeypatch):
+    previous = tmp_path / "approved" / "item.md"
+    previous.parent.mkdir()
+    previous.write_text("# Approved", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(
+        history_sync,
+        "git_commit_with_history",
+        lambda **kwargs: calls.append(kwargs) or "move-sha",
+    )
+
+    sha, warning = history_sync.sync_history_entry(
+        tmp_path,
+        _entry({"vault_path": "drafts/item.md", "content": "# Draft", "title": "Item"}),
+        previous_snapshot={"vault_path": "approved/item.md", "content": "# Approved"},
+    )
+
+    target = tmp_path / "drafts" / "item.md"
+    assert not previous.exists()
+    assert target.read_text(encoding="utf-8") == "# Draft"
+    assert sha == "move-sha"
+    assert warning is None
+    assert set(calls[0]["affected_paths"]) == {previous, target}
