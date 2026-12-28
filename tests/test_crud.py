@@ -170,3 +170,57 @@ def test_mutation_response_model():
     assert resp.changed is True
     assert resp.git_commit_sha is None
     assert resp.git_warning is None
+
+
+
+def test_crud_mutations_create_history_and_preserve_metadata(vault):
+    from memory.database import get_db
+
+    memory = create(
+        vault,
+        MemoryCreate(
+            title="Tracked",
+            content="Initial",
+            type="project",
+            source="obsidian",
+            content_hash="hash-123",
+            source_type="file",
+            source_uri="file:///tracked.md",
+            confidentiality="public",
+        ),
+    )
+    db = get_db(vault)
+    row = db.execute("SELECT type, source, content_hash, source_type, source_uri, confidentiality FROM memories WHERE id=?", (memory.id,)).fetchone()
+    assert tuple(row) == ("project", "obsidian", "hash-123", "file", "file:///tracked.md", "public")
+
+    history = db.execute("SELECT version, change_type, snapshot FROM memory_history WHERE memory_id=? ORDER BY version", (memory.id,)).fetchall()
+    assert len(history) == 1
+    assert history[0]["version"] == 1
+    assert history[0]["change_type"] == "create"
+
+    update(vault, memory.id, MemoryUpdate(title="Updated", content="Changed"))
+    history = db.execute("SELECT version, change_type, snapshot FROM memory_history WHERE memory_id=? ORDER BY version", (memory.id,)).fetchall()
+    assert [entry["change_type"] for entry in history] == ["create", "update"]
+    assert history[1]["version"] == 2
+
+    assert archive(vault, memory.id) is True
+    history = db.execute("SELECT version, change_type, snapshot FROM memory_history WHERE memory_id=? ORDER BY version", (memory.id,)).fetchall()
+    assert [entry["change_type"] for entry in history] == ["create", "update", "delete"]
+    assert history[2]["version"] == 3
+
+
+
+def test_explicit_crud_status_update_uses_transition_history(vault):
+    from memory.database import get_db
+
+    memory = create(vault, MemoryCreate(title="Reviewable", status="draft"))
+    updated = update(vault, memory.id, MemoryUpdate(status="approved"))
+    assert updated.status == "approved"
+
+    db = get_db(vault)
+    changes = db.execute(
+        "SELECT version, change_type, snapshot FROM memory_history WHERE memory_id=? ORDER BY version",
+        (memory.id,),
+    ).fetchall()
+    assert [row["change_type"] for row in changes] == ["create", "status_change"]
+    assert changes[1]["version"] == 2

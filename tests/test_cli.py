@@ -330,3 +330,54 @@ def test_history_no_cmd(capsys):
     result = cmd_history(args)
     assert result == 1
     tmp.cleanup()
+
+
+def test_restore_vault_snapshot_writes_markdown_atomically(tmp_path):
+    from memory.cli import _restore_vault_snapshot
+
+    restored = _restore_vault_snapshot(
+        tmp_path,
+        {
+            "vault_path": "notes/example.md",
+            "content": "---\\ntitle: Original\\nstatus: approved\\n---\\n\\n# Original\\n",
+        },
+    )
+    assert restored == tmp_path / "notes/example.md"
+    assert restored.read_text(encoding="utf-8").startswith("---\\ntitle: Original")
+    assert not list(restored.parent.glob("*.rollback.tmp"))
+
+
+def test_restore_vault_snapshot_rejects_path_traversal(tmp_path):
+    from memory.cli import _restore_vault_snapshot
+
+    with pytest.raises(ValueError, match="escapes"):
+        _restore_vault_snapshot(
+            tmp_path,
+            {"vault_path": "../outside.md", "content": "# Unsafe"},
+        )
+
+
+
+def test_remove_vault_snapshot_deletes_tombstoned_markdown(tmp_path):
+    from memory.cli import _remove_vault_snapshot
+
+    target = tmp_path / "notes" / "deleted.md"
+    target.parent.mkdir()
+    target.write_text("# Deleted", encoding="utf-8")
+
+    removed = _remove_vault_snapshot(
+        tmp_path,
+        {"vault_path": "notes/deleted.md", "deleted": True},
+    )
+    assert removed == target
+    assert not target.exists()
+
+
+def test_remove_vault_snapshot_rejects_path_traversal(tmp_path):
+    from memory.cli import _remove_vault_snapshot
+
+    with pytest.raises(ValueError, match="escapes"):
+        _remove_vault_snapshot(
+            tmp_path,
+            {"vault_path": "../outside.md", "deleted": True},
+        )

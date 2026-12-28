@@ -111,8 +111,10 @@ def handle_request(request: dict) -> dict:
         ]
         if READ_ONLY:
             tools = [t for t in tools if t["name"] not in {"capture_content", "process_sources", "index_vault"}]
-        else:
-            tools.extend(HISTORY_TOOLS)
+        history_tools = HISTORY_TOOLS
+        if READ_ONLY:
+            history_tools = [t for t in HISTORY_TOOLS if t["name"] != "rollback_memory"]
+        tools.extend(history_tools)
         return {
             "jsonrpc": "2.0",
             "id": request_id,
@@ -396,6 +398,8 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
             }
 
         try:
+            current_entries = service.get_log(memory_id=params["memory_id"], limit=1)
+            previous_snapshot = current_entries[0].snapshot if current_entries else None
             result = service.rollback(
                 memory_id=params["memory_id"],
                 target_version=params["target_version"],
@@ -405,6 +409,13 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
                 initiated_by=params.get("initiated_by"),
                 change_id=params.get("change_id"),
                 reason=params.get("reason"),
+            )
+            from memory.history_sync import sync_history_entry
+
+            git_sha, git_warning = (
+                sync_history_entry(vault_path, result.entry, previous_snapshot=previous_snapshot)
+                if result.changed
+                else (None, None)
             )
             return {
                 "content": [
@@ -418,6 +429,8 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
                                     "version": result.entry.version,
                                     "change_id": result.entry.change_id,
                                 },
+                                "git_commit_sha": git_sha,
+                                "git_warning": git_warning,
                             }
                         ),
                     }

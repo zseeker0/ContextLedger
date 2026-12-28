@@ -523,3 +523,36 @@ def test_e2e_full_workflow(service):
     log = service.get_log(memory_id="e2e-1")
     assert len(log) == 5
     assert [e.change_type for e in log] == ["rollback", "delete", "status_change", "update", "create"]
+
+def test_update_nonexistent_memory_does_not_create_orphan_history(service, db):
+    with pytest.raises(MemoryNotFoundError):
+        service.update_memory(
+            memory_id="missing-memory",
+            snapshot=_make_snapshot(title="Orphan"),
+            expected_version=0,
+            actor_type="system",
+            executed_by="test",
+        )
+    count = db.execute(
+        "SELECT COUNT(*) FROM memory_history WHERE memory_id = ?",
+        ("missing-memory",),
+    ).fetchone()[0]
+    assert count == 0
+
+
+def test_update_cannot_bypass_status_transition(service):
+    service.create_memory(
+        memory_id="mem-status",
+        snapshot=_make_snapshot(status="draft"),
+        actor_type="system",
+        executed_by="test",
+    )
+    with pytest.raises(InvalidTransitionError, match="change_status"):
+        service.update_memory(
+            memory_id="mem-status",
+            snapshot=_make_snapshot(status="approved"),
+            expected_version=1,
+            actor_type="system",
+            executed_by="test",
+        )
+    assert service.get_log(memory_id="mem-status")[0].version == 1

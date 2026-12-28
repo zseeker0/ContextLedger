@@ -4,13 +4,12 @@ import json
 import logging
 import logging.handlers
 import os
+import sqlite3
 import time
 import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-
-import sqlite3
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,8 +19,15 @@ from memory import config
 from memory.crud import archive, create, get, get_stats, update
 from memory.database import get_db, init_db
 from memory.entity import extract_entities
+from memory.history import (
+    DeletedMemoryError,
+    HistoryService,
+    InvalidTransitionError,
+    MemoryNotFoundError,
+    VersionConflictError,
+)
+from memory.history_sync import sync_history_entry
 from memory.indexer import index_vault
-from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
 from memory.models import (
     HistoryEntryResponse,
     HistoryListResponse,
@@ -167,7 +173,12 @@ def get_memory(mid: str, _=Depends(verify_token)):
 
 @app.put("/v1/memories/{mid}", response_model=MemoryResponse)
 def update_memory(mid: str, m: MemoryUpdate, _=Depends(verify_token)):
-    mem = update(VAULT_PATH, mid, m)
+    try:
+        mem = update(VAULT_PATH, mid, m)
+    except (DeletedMemoryError, InvalidTransitionError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except VersionConflictError as exc:
+        raise HTTPException(409, str(exc)) from exc
     if not mem:
         raise HTTPException(404, "Memory not found")
     return mem
@@ -303,10 +314,15 @@ def list_history(
     memory_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    _=Depends(verify_token),
     db: sqlite3.Connection = Depends(_get_db),
 ):
     service = HistoryService(db)
     entries = service.get_log(memory_id=memory_id, limit=limit, offset=offset)
+    total = db.execute(
+        "SELECT COUNT(*) FROM memory_history WHERE memory_id = ?",
+        (memory_id,),
+    ).fetchone()[0]
 
     return HistoryListResponse(
         entries=[
@@ -326,7 +342,7 @@ def list_history(
             )
             for e in entries
         ],
-        total=len(entries),
+        total=total,
         limit=limit,
         offset=offset,
     )
@@ -337,6 +353,7 @@ def diff_history(
     memory_id: str,
     a: int = Query(..., ge=1),
     b: int = Query(..., ge=1),
+    _=Depends(verify_token),
     db: sqlite3.Connection = Depends(_get_db),
 ):
     service = HistoryService(db)
@@ -357,6 +374,7 @@ def rollback_history(
     memory_id: str,
     request: RollbackRequest,
     idempotency_key: str | None = Header(None),
+    _=Depends(verify_token),
     db: sqlite3.Connection = Depends(_get_db),
     read_only: bool = Depends(get_read_only),
 ):
@@ -364,6 +382,8 @@ def rollback_history(
         raise HTTPException(status_code=403, detail="Rollback blocked in read-only mode")
 
     service = HistoryService(db)
+    current_entries = service.get_log(memory_id=memory_id, limit=1)
+    previous_snapshot = current_entries[0].snapshot if current_entries else None
 
     try:
         result = service.rollback(
@@ -388,6 +408,11 @@ def rollback_history(
             },
         )
 
+    git_commit_sha = None
+    git_warning = None
+    if result.changed:
+        git_commit_sha, git_warning = sync_history_entry(VAULT_PATH, result.entry, previous_snapshot=previous_snapshot)
+
     return MutationResponse(
         changed=result.changed,
         entry=HistoryEntryResponse(
@@ -404,6 +429,6 @@ def rollback_history(
             rolled_back_from_history_id=result.entry.rolled_back_from_history_id,
             created_at=result.entry.created_at,
         ),
-        git_commit_sha=None,
-        git_warning=None,
+        git_commit_sha=git_commit_sha,
+        git_warning=git_warning,
     )

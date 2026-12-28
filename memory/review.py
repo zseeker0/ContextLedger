@@ -7,8 +7,11 @@ from pathlib import Path
 
 import yaml
 
+from memory.crud import update as update_memory
 from memory.database import get_db
+from memory.history import HistoryService
 from memory.indexer import index_vault, parse_frontmatter
+from memory.models import MemoryUpdate
 
 VALID_STATES = {"draft", "approved", "rejected", "superseded"}
 STATE_DIRS = {
@@ -69,11 +72,31 @@ def transition(vault_path: Path, item_id: str, target: str, superseded_by: str |
     source_rel = str(source.relative_to(vault_path))
     destination_rel = str(destination.relative_to(vault_path))
     db = get_db(vault_path)
-    db.execute(
-        "UPDATE memories SET vault_path=?, status=? WHERE vault_path=? AND archived=0",
-        (destination_rel, target, source_rel),
-    )
-    db.commit()
+    row = db.execute(
+        "SELECT * FROM memories WHERE vault_path=? AND archived=0",
+        (source_rel,),
+    ).fetchone()
+    if row:
+        version_row = db.execute(
+            "SELECT COALESCE(MAX(version), 0) FROM memory_history WHERE memory_id=?",
+            (row["id"],),
+        ).fetchone()
+        HistoryService(db).change_status(
+            memory_id=row["id"],
+            new_status=target,
+            expected_version=int(version_row[0]),
+            actor_type="system",
+            executed_by="review.transition",
+            reason=f"Review transition: {current} -> {target}",
+        )
+        update_memory(
+            vault_path,
+            row["id"],
+            MemoryUpdate(
+                content=destination.read_text(encoding="utf-8"),
+                vault_path=destination_rel,
+            ),
+        )
     index_vault(vault_path, apply=True)
     return destination
 

@@ -18,7 +18,7 @@ class MemoryNotFoundError(HistoryError):
 
 class VersionConflictError(HistoryError):
     """Optimistic concurrency conflict."""
-    
+
     def __init__(self, expected: int, current: int):
         self.expected = expected
         self.current = current
@@ -91,16 +91,16 @@ def _validate_snapshot(snapshot: dict) -> None:
     missing = SNAPSHOT_KEYS - set(snapshot.keys())
     if missing:
         raise ValidationError(f"Snapshot missing required keys: {missing}")
-    
+
     if snapshot.get("schema_version") != 1:
         raise ValidationError("snapshot.schema_version must be 1")
-    
+
     if not isinstance(snapshot.get("tags"), list):
         raise ValidationError("snapshot.tags must be a list")
-    
+
     if not isinstance(snapshot.get("importance"), int):
         raise ValidationError("snapshot.importance must be an integer")
-    
+
     if snapshot.get("deleted") not in (True, False):
         raise ValidationError("snapshot.deleted must be a boolean")
 
@@ -109,10 +109,10 @@ def _validate_actor(actor_type: str, initiated_by: str | None) -> None:
     """Validate actor configuration."""
     if actor_type not in ("human", "agent", "system"):
         raise ValidationError(f"Invalid actor_type: {actor_type}")
-    
+
     if actor_type == "human" and (not initiated_by or not initiated_by.strip()):
         raise ValidationError("human actor_type requires initiated_by")
-    
+
     if actor_type == "system" and initiated_by is not None:
         raise ValidationError("system actor_type must have initiated_by=None")
 
@@ -127,11 +127,11 @@ def _snapshots_differ(a: dict, b: dict) -> bool:
     for key in SNAPSHOT_KEYS:
         val_a = a.get(key)
         val_b = b.get(key)
-        
+
         if key == "tags":
             val_a = _canonicalize_tags(val_a) if val_a else []
             val_b = _canonicalize_tags(val_b) if val_b else []
-        
+
         if val_a != val_b:
             return True
     return False
@@ -139,14 +139,14 @@ def _snapshots_differ(a: dict, b: dict) -> bool:
 
 class HistoryService:
     """Service for versioned memory history tracking.
-    
+
     All mutations go through this service. It owns the complete
     transaction: update memories + insert memory_history atomically.
     """
-    
+
     def __init__(self, db: sqlite3.Connection):
         self.db = db
-    
+
     def create_memory(
         self,
         memory_id: str,
@@ -156,16 +156,17 @@ class HistoryService:
         initiated_by: str | None = None,
         change_id: str | None = None,
         reason: str | None = None,
+        memory_fields: dict | None = None,
     ) -> MutationResult:
-        """Create new memory + initial history entry."""
+        """Create new memory + initial history entry, preserving non-versioned columns."""
         _validate_snapshot(snapshot)
         _validate_actor(actor_type, initiated_by)
-        
+
         if not executed_by or not executed_by.strip():
             raise ValidationError("executed_by is required")
-        
+
         change_id = change_id or _generate_id()
-        
+
         return self._execute_atomic(
             memory_id=memory_id,
             change_id=change_id,
@@ -175,8 +176,9 @@ class HistoryService:
             executed_by=executed_by,
             initiated_by=initiated_by,
             reason=reason,
+            memory_fields=memory_fields,
         )
-    
+
     def update_memory(
         self,
         memory_id: str,
@@ -191,12 +193,12 @@ class HistoryService:
         """Update memory fields. Returns MutationResult with changed=False if no-op."""
         _validate_snapshot(snapshot)
         _validate_actor(actor_type, initiated_by)
-        
+
         if not executed_by or not executed_by.strip():
             raise ValidationError("executed_by is required")
-        
+
         change_id = change_id or _generate_id()
-        
+
         return self._execute_atomic(
             memory_id=memory_id,
             change_id=change_id,
@@ -208,7 +210,7 @@ class HistoryService:
             initiated_by=initiated_by,
             reason=reason,
         )
-    
+
     def change_status(
         self,
         memory_id: str,
@@ -222,35 +224,35 @@ class HistoryService:
     ) -> MutationResult:
         """Validate transition rules, then update status."""
         _validate_actor(actor_type, initiated_by)
-        
+
         if not executed_by or not executed_by.strip():
             raise ValidationError("executed_by is required")
-        
+
         # Load current memory to validate transition
         current = self.db.execute(
             "SELECT status, deleted_at FROM memories WHERE id = ?",
             (memory_id,)
         ).fetchone()
-        
+
         if not current:
             raise MemoryNotFoundError(f"Memory {memory_id} not found")
-        
+
         if current[1] is not None:
             raise DeletedMemoryError(f"Memory {memory_id} is deleted")
-        
+
         current_status = current[0]
         if new_status not in VALID_TRANSITIONS.get(current_status, set()):
             raise InvalidTransitionError(
                 f"Cannot transition from {current_status} to {new_status}"
             )
-        
+
         # Build snapshot with new status
         # We need to load the full current memory to build snapshot
         row = self.db.execute(
             "SELECT * FROM memories WHERE id = ?",
             (memory_id,)
         ).fetchone()
-        
+
         snapshot = {
             "schema_version": 1,
             "title": row["title"],
@@ -261,9 +263,9 @@ class HistoryService:
             "vault_path": row["vault_path"],
             "deleted": False,
         }
-        
+
         change_id = change_id or _generate_id()
-        
+
         return self._execute_atomic(
             memory_id=memory_id,
             change_id=change_id,
@@ -275,7 +277,7 @@ class HistoryService:
             initiated_by=initiated_by,
             reason=reason,
         )
-    
+
     def delete_memory(
         self,
         memory_id: str,
@@ -288,22 +290,22 @@ class HistoryService:
     ) -> MutationResult:
         """Soft-delete: set deleted_at, append tombstone snapshot."""
         _validate_actor(actor_type, initiated_by)
-        
+
         if not executed_by or not executed_by.strip():
             raise ValidationError("executed_by is required")
-        
+
         # Load current memory
         row = self.db.execute(
             "SELECT * FROM memories WHERE id = ?",
             (memory_id,)
         ).fetchone()
-        
+
         if not row:
             raise MemoryNotFoundError(f"Memory {memory_id} not found")
-        
+
         if row["deleted_at"] is not None:
             raise DeletedMemoryError(f"Memory {memory_id} is already deleted")
-        
+
         # Build tombstone snapshot
         snapshot = {
             "schema_version": 1,
@@ -315,9 +317,9 @@ class HistoryService:
             "vault_path": row["vault_path"],
             "deleted": True,
         }
-        
+
         change_id = change_id or _generate_id()
-        
+
         return self._execute_atomic(
             memory_id=memory_id,
             change_id=change_id,
@@ -329,7 +331,7 @@ class HistoryService:
             initiated_by=initiated_by,
             reason=reason,
         )
-    
+
     def rollback(
         self,
         memory_id: str,
@@ -343,33 +345,33 @@ class HistoryService:
     ) -> MutationResult:
         """Restore from target. Non-deleted → restore. Tombstone → soft-delete."""
         _validate_actor(actor_type, initiated_by)
-        
+
         if not executed_by or not executed_by.strip():
             raise ValidationError("executed_by is required")
-        
+
         # Load target snapshot
         target = self.db.execute(
             "SELECT id, snapshot FROM memory_history WHERE memory_id = ? AND version = ?",
             (memory_id, target_version)
         ).fetchone()
-        
+
         if not target:
             raise MemoryNotFoundError(
                 f"Version {target_version} not found for memory {memory_id}"
             )
-        
+
         target_history_id = target["id"]
         target_snapshot = json.loads(target["snapshot"])
-        
+
         # Check if memory exists
         memory = self.db.execute(
             "SELECT id, deleted_at FROM memories WHERE id = ?",
             (memory_id,)
         ).fetchone()
-        
+
         if not memory:
             raise MemoryNotFoundError(f"Memory {memory_id} not found")
-        
+
         # Build rollback snapshot
         snapshot = {
             "schema_version": 1,
@@ -381,9 +383,9 @@ class HistoryService:
             "vault_path": target_snapshot["vault_path"],
             "deleted": target_snapshot.get("deleted", False),
         }
-        
+
         change_id = change_id or _generate_id()
-        
+
         return self._execute_atomic(
             memory_id=memory_id,
             change_id=change_id,
@@ -396,7 +398,7 @@ class HistoryService:
             reason=reason,
             rolled_back_from_history_id=target_history_id,
         )
-    
+
     def get_log(
         self,
         memory_id: str | None = None,
@@ -410,7 +412,7 @@ class HistoryService:
                           executed_by, change_type, reason, snapshot, rolled_back_from_history_id, created_at
                    FROM memory_history
                    WHERE memory_id = ?
-                   ORDER BY created_at DESC, id DESC
+                   ORDER BY version DESC
                    LIMIT ? OFFSET ?""",
                 (memory_id, limit, offset),
             ).fetchall()
@@ -423,7 +425,7 @@ class HistoryService:
                    LIMIT ? OFFSET ?""",
                 (limit, offset),
             ).fetchall()
-        
+
         return [
             HistoryEntry(
                 id=row["id"],
@@ -441,7 +443,7 @@ class HistoryService:
             )
             for row in rows
         ]
-    
+
     def diff_versions(
         self,
         memory_id: str,
@@ -453,34 +455,34 @@ class HistoryService:
             "SELECT snapshot FROM memory_history WHERE memory_id = ? AND version = ?",
             (memory_id, version_a),
         ).fetchone()
-        
+
         row_b = self.db.execute(
             "SELECT snapshot FROM memory_history WHERE memory_id = ? AND version = ?",
             (memory_id, version_b),
         ).fetchone()
-        
+
         if not row_a:
             raise MemoryNotFoundError(f"Version {version_a} not found for memory {memory_id}")
         if not row_b:
             raise MemoryNotFoundError(f"Version {version_b} not found for memory {memory_id}")
-        
+
         snap_a = json.loads(row_a["snapshot"])
         snap_b = json.loads(row_b["snapshot"])
-        
+
         diffs = []
         for key in sorted(SNAPSHOT_KEYS):
             val_a = snap_a.get(key)
             val_b = snap_b.get(key)
-            
+
             if key == "tags":
                 val_a = _canonicalize_tags(val_a) if val_a else []
                 val_b = _canonicalize_tags(val_b) if val_b else []
-            
+
             if val_a != val_b:
                 diffs.append(FieldDiff(field=key, old_value=val_a, new_value=val_b))
-        
+
         return diffs
-    
+
     def _execute_atomic(
         self,
         memory_id: str,
@@ -493,13 +495,14 @@ class HistoryService:
         initiated_by: str | None = None,
         reason: str | None = None,
         rolled_back_from_history_id: str | None = None,
+        memory_fields: dict | None = None,
     ) -> MutationResult:
         """Internal: BEGIN IMMEDIATE, idempotency check, version allocation,
         field comparison, memory update, history insert, COMMIT.
         Rolls back on any exception."""
         try:
             self.db.execute("BEGIN IMMEDIATE")
-            
+
             # Idempotency check
             existing = self.db.execute(
                 "SELECT id, memory_id, version, change_id, actor_type, initiated_by, "
@@ -507,7 +510,7 @@ class HistoryService:
                 "FROM memory_history WHERE change_id = ? AND memory_id = ?",
                 (change_id, memory_id),
             ).fetchone()
-            
+
             if existing:
                 entry = HistoryEntry(
                     id=existing["id"],
@@ -525,19 +528,44 @@ class HistoryService:
                 )
                 self.db.commit()
                 return MutationResult(entry=entry, changed=False)
-            
+
             # Get current version
             row = self.db.execute(
                 "SELECT MAX(version) FROM memory_history WHERE memory_id = ?",
                 (memory_id,),
             ).fetchone()
             current_version = row[0] or 0
-            
+
             # Optimistic concurrency check
             if expected_version is not None and current_version != expected_version:
                 self.db.commit()
                 raise VersionConflictError(expected_version, current_version)
-            
+
+            # Every non-create mutation must target an existing memory.
+            # Check this inside the same write transaction to prevent orphan history rows.
+            memory_row = self.db.execute(
+                "SELECT status, deleted_at FROM memories WHERE id = ?",
+                (memory_id,),
+            ).fetchone()
+            if change_type != "create" and memory_row is None:
+                raise MemoryNotFoundError(f"Memory {memory_id} not found")
+
+            if change_type in ("update", "status_change") and memory_row["deleted_at"] is not None:
+                raise DeletedMemoryError(f"Memory {memory_id} is deleted")
+
+            # Status changes must use the explicit transition operation. Rollbacks
+            # are intentionally exempt because they restore a historical snapshot.
+            if change_type == "update" and memory_row is not None:
+                if snapshot["status"] != memory_row["status"]:
+                    raise InvalidTransitionError(
+                        "Status changes must use change_status()"
+                    )
+            if change_type == "status_change" and memory_row is not None:
+                if snapshot["status"] not in VALID_TRANSITIONS.get(memory_row["status"], set()):
+                    raise InvalidTransitionError(
+                        f"Cannot transition from {memory_row['status']} to {snapshot['status']}"
+                    )
+
             # Check for no-op (compare with current snapshot)
             if change_type in ("update", "status_change"):
                 current_row = self.db.execute(
@@ -570,14 +598,14 @@ class HistoryService:
                         )
                         self.db.commit()
                         return MutationResult(entry=entry, changed=False)
-            
+
             # Allocate new version
             new_version = current_version + 1
-            
+
             # Insert history entry
             history_id = _generate_id()
             self.db.execute(
-                """INSERT INTO memory_history 
+                """INSERT INTO memory_history
                    (id, memory_id, version, change_id, actor_type, initiated_by, executed_by,
                     change_type, reason, snapshot, rolled_back_from_history_id, created_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
@@ -596,36 +624,37 @@ class HistoryService:
                     _now(),
                 ),
             )
-            
+
             # Update memories table
             deleted_at = _now() if snapshot.get("deleted") else None
             archived = 1 if snapshot.get("deleted") else 0
-            
+
             if change_type == "create":
-                # Insert new memory
+                # Preserve legacy CRUD attributes while keeping history's tracked
+                # snapshot schema intentionally limited to meaningful versioned fields.
+                allowed_fields = {"type", "source", "content_hash", "source_type", "source_uri", "captured_at", "confidentiality"}
+                extra = {k: v for k, v in (memory_fields or {}).items() if k in allowed_fields}
+                values = {
+                    "id": memory_id, "type": extra.get("type", "note"),
+                    "title": snapshot["title"], "content": snapshot["content"],
+                    "source": extra.get("source", "manual"), "status": snapshot["status"],
+                    "importance": snapshot["importance"], "tags": json.dumps(snapshot["tags"]),
+                    "vault_path": snapshot["vault_path"], "archived": archived,
+                    "deleted_at": deleted_at, "created_at": _now(), "updated_at": _now(),
+                    "content_hash": extra.get("content_hash"),
+                    "source_type": extra.get("source_type", "manual"),
+                    "source_uri": extra.get("source_uri"), "captured_at": extra.get("captured_at"),
+                    "confidentiality": extra.get("confidentiality", "confidential"),
+                }
+                columns = list(values)
                 self.db.execute(
-                    """INSERT INTO memories (id, type, title, content, status, importance, tags,
-                       vault_path, archived, deleted_at, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        memory_id,
-                        "note",
-                        snapshot["title"],
-                        snapshot["content"],
-                        snapshot["status"],
-                        snapshot["importance"],
-                        json.dumps(snapshot["tags"]),
-                        snapshot["vault_path"],
-                        archived,
-                        deleted_at,
-                        _now(),
-                        _now(),
-                    ),
+                    f"INSERT INTO memories ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+                    [values[column] for column in columns],
                 )
             else:
                 # Update existing memory
                 self.db.execute(
-                    """UPDATE memories 
+                    """UPDATE memories
                        SET title = ?, content = ?, status = ?, importance = ?, tags = ?,
                            vault_path = ?, archived = ?, deleted_at = ?, updated_at = ?
                        WHERE id = ?""",
@@ -642,9 +671,9 @@ class HistoryService:
                         memory_id,
                     ),
                 )
-            
+
             self.db.commit()
-            
+
             entry = HistoryEntry(
                 id=history_id,
                 memory_id=memory_id,
@@ -659,9 +688,9 @@ class HistoryService:
                 rolled_back_from_history_id=rolled_back_from_history_id,
                 created_at=_now(),
             )
-            
+
             return MutationResult(entry=entry, changed=True)
-            
+
         except Exception:
             self.db.rollback()
             raise

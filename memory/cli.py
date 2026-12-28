@@ -4,7 +4,9 @@
 import argparse
 import getpass
 import json
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 from memory import config
@@ -12,6 +14,7 @@ from memory.database import get_db
 from memory.doctor import check as doctor_check
 from memory.graph import health as graph_health
 from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
+from memory.history_sync import sync_history_entry
 from memory.indexer import index_vault
 from memory.processor import process_all, process_source
 from memory.providers import get as get_provider
@@ -138,13 +141,38 @@ def cmd_review(args):
         print(f"\n[{item['id']}] {item['title']}\n{item['preview']}")
 
 
+def _commit_review_history(vault_path: Path, destination: Path, change_type: str) -> None:
+    """Commit only the file for the history entry created by a review transition."""
+    db = get_db(vault_path)
+    relative_path = destination.relative_to(vault_path).as_posix()
+    memory = db.execute(
+        "SELECT id, title FROM memories WHERE vault_path=? AND archived=0",
+        (relative_path,),
+    ).fetchone()
+    if not memory:
+        return
+    history = db.execute(
+        "SELECT change_id FROM memory_history WHERE memory_id=? ORDER BY version DESC LIMIT 1",
+        (memory["id"],),
+    ).fetchone()
+    if not history:
+        return
+    git_commit_with_history(
+        vault_path=vault_path,
+        affected_paths=[destination],
+        change_id=history["change_id"],
+        memory_id=memory["id"],
+        change_type=change_type,
+        memory_title=memory["title"],
+    )
+
+
 def _transition(args, target):
-    from memory.review import git_commit, transition
+    from memory.review import transition
 
     vault_path = args.vault or default_vault_path()
     destination = transition(vault_path, args.id, target, getattr(args, "replacement", None))
-    prefix = {"approved": "approve", "rejected": "reject", "superseded": "supersede"}[target]
-    git_commit(vault_path, prefix, args.id)
+    _commit_review_history(vault_path, destination, target)
     print(f"{target.title()}: {destination.relative_to(vault_path)}")
 
 
@@ -157,12 +185,13 @@ def cmd_reject(args):
 
 
 def cmd_supersede(args):
-    from memory.review import git_commit, transition
+    from memory.review import transition
 
     vault_path = args.vault or default_vault_path()
-    transition(vault_path, args.replacement, "approved")
+    replacement_path = transition(vault_path, args.replacement, "approved")
     destination = transition(vault_path, args.id, "superseded", args.replacement)
-    git_commit(vault_path, "supersede", f"{args.id}-by-{args.replacement}")
+    _commit_review_history(vault_path, replacement_path, "approved")
+    _commit_review_history(vault_path, destination, "superseded")
     print(f"Superseded: {destination.relative_to(vault_path)} -> {args.replacement}")
 
 
@@ -292,6 +321,59 @@ def _cmd_history_diff(args, service):
     return 0
 
 
+
+def _restore_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
+    """Atomically restore the Markdown file represented by a history snapshot."""
+    relative_path = snapshot.get("vault_path")
+    content = snapshot.get("content")
+    if not relative_path or not isinstance(content, str):
+        return None
+
+    root = Path(vault_path).resolve()
+    destination = (root / relative_path).resolve()
+    try:
+        destination.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Snapshot vault_path escapes the vault directory") from exc
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=destination.parent,
+            prefix=f".{destination.name}.",
+            suffix=".rollback.tmp",
+            delete=False,
+        ) as temp_file:
+            temp_name = temp_file.name
+            temp_file.write(content)
+            temp_file.flush()
+            os.fsync(temp_file.fileno())
+        os.replace(temp_name, destination)
+    finally:
+        if temp_name and os.path.exists(temp_name):
+            os.unlink(temp_name)
+    return destination
+
+
+def _remove_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
+    """Remove the Markdown file represented by a tombstone snapshot safely."""
+    relative_path = snapshot.get("vault_path")
+    if not relative_path:
+        return None
+    root = Path(vault_path).resolve()
+    destination = (root / relative_path).resolve()
+    try:
+        destination.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Snapshot vault_path escapes the vault directory") from exc
+    if destination.is_file():
+        destination.unlink()
+    return destination
+
+
 def _cmd_history_rollback(args, service, vault_path):
     if args.expected_version is None:
         entries = service.get_log(memory_id=args.memory_id, limit=1)
@@ -300,6 +382,9 @@ def _cmd_history_rollback(args, service, vault_path):
         else:
             print("error: no history found for memory", file=sys.stderr)
             return 1
+
+    current_entries = service.get_log(memory_id=args.memory_id, limit=1)
+    previous_snapshot = current_entries[0].snapshot if current_entries else None
 
     if not args.yes:
         diffs = service.diff_versions(args.memory_id, args.expected_version, args.target_version)
@@ -339,19 +424,10 @@ def _cmd_history_rollback(args, service, vault_path):
     git_sha = None
     git_warning = None
 
-    if result.changed and result.entry.snapshot.get("vault_path"):
-        vault_file = Path(vault_path) / result.entry.snapshot["vault_path"]
-        if vault_file.exists():
-            git_sha = git_commit_with_history(
-                vault_path=Path(vault_path),
-                affected_paths=[vault_file],
-                change_id=result.entry.change_id,
-                memory_id=args.memory_id,
-                change_type="rollback",
-                memory_title=result.entry.snapshot["title"],
-            )
-            if git_sha is None:
-                git_warning = "git commit failed, database change preserved"
+    if result.changed:
+        git_sha, git_warning = sync_history_entry(
+            Path(vault_path), result.entry, previous_snapshot=previous_snapshot
+        )
 
     if args.json:
         output = {
