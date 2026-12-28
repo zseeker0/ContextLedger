@@ -156,8 +156,9 @@ class HistoryService:
         initiated_by: str | None = None,
         change_id: str | None = None,
         reason: str | None = None,
+        memory_fields: dict | None = None,
     ) -> MutationResult:
-        """Create new memory + initial history entry."""
+        """Create new memory + initial history entry, preserving non-versioned columns."""
         _validate_snapshot(snapshot)
         _validate_actor(actor_type, initiated_by)
         
@@ -175,6 +176,7 @@ class HistoryService:
             executed_by=executed_by,
             initiated_by=initiated_by,
             reason=reason,
+            memory_fields=memory_fields,
         )
     
     def update_memory(
@@ -493,6 +495,7 @@ class HistoryService:
         initiated_by: str | None = None,
         reason: str | None = None,
         rolled_back_from_history_id: str | None = None,
+        memory_fields: dict | None = None,
     ) -> MutationResult:
         """Internal: BEGIN IMMEDIATE, idempotency check, version allocation,
         field comparison, memory update, history insert, COMMIT.
@@ -627,25 +630,26 @@ class HistoryService:
             archived = 1 if snapshot.get("deleted") else 0
             
             if change_type == "create":
-                # Insert new memory
+                # Preserve legacy CRUD attributes while keeping history's tracked
+                # snapshot schema intentionally limited to meaningful versioned fields.
+                allowed_fields = {"type", "source", "content_hash", "source_type", "source_uri", "captured_at", "confidentiality"}
+                extra = {k: v for k, v in (memory_fields or {}).items() if k in allowed_fields}
+                values = {
+                    "id": memory_id, "type": extra.get("type", "note"),
+                    "title": snapshot["title"], "content": snapshot["content"],
+                    "source": extra.get("source", "manual"), "status": snapshot["status"],
+                    "importance": snapshot["importance"], "tags": json.dumps(snapshot["tags"]),
+                    "vault_path": snapshot["vault_path"], "archived": archived,
+                    "deleted_at": deleted_at, "created_at": _now(), "updated_at": _now(),
+                    "content_hash": extra.get("content_hash"),
+                    "source_type": extra.get("source_type", "manual"),
+                    "source_uri": extra.get("source_uri"), "captured_at": extra.get("captured_at"),
+                    "confidentiality": extra.get("confidentiality", "confidential"),
+                }
+                columns = list(values)
                 self.db.execute(
-                    """INSERT INTO memories (id, type, title, content, status, importance, tags,
-                       vault_path, archived, deleted_at, created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (
-                        memory_id,
-                        "note",
-                        snapshot["title"],
-                        snapshot["content"],
-                        snapshot["status"],
-                        snapshot["importance"],
-                        json.dumps(snapshot["tags"]),
-                        snapshot["vault_path"],
-                        archived,
-                        deleted_at,
-                        _now(),
-                        _now(),
-                    ),
+                    f"INSERT INTO memories ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
+                    [values[column] for column in columns],
                 )
             else:
                 # Update existing memory
