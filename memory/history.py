@@ -412,7 +412,7 @@ class HistoryService:
                           executed_by, change_type, reason, snapshot, rolled_back_from_history_id, created_at
                    FROM memory_history
                    WHERE memory_id = ?
-                   ORDER BY created_at DESC, id DESC
+                   ORDER BY version DESC
                    LIMIT ? OFFSET ?""",
                 (memory_id, limit, offset),
             ).fetchall()
