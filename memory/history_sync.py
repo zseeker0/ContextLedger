@@ -33,12 +33,15 @@ def sync_history_entry(vault_path: Path, entry) -> tuple[str | None, str | None]
 
     try:
         if snapshot.get("deleted"):
-            if destination.is_file():
-                destination.unlink()
+            if not destination.is_file():
+                return None, None
+            destination.unlink()
         else:
             content = snapshot.get("content")
             if not isinstance(content, str):
                 raise ValueError("Snapshot content must be text")
+            if destination.is_file() and destination.read_text(encoding="utf-8") == content:
+                return None, None
             destination.parent.mkdir(parents=True, exist_ok=True)
             temp_name = None
             try:
