@@ -207,3 +207,20 @@ def test_crud_mutations_create_history_and_preserve_metadata(vault):
     history = db.execute("SELECT version, change_type, snapshot FROM memory_history WHERE memory_id=? ORDER BY version", (memory.id,)).fetchall()
     assert [entry["change_type"] for entry in history] == ["create", "update", "delete"]
     assert history[2]["version"] == 3
+
+
+
+def test_explicit_crud_status_update_uses_transition_history(vault):
+    from memory.database import get_db
+
+    memory = create(vault, MemoryCreate(title="Reviewable", status="draft"))
+    updated = update(vault, memory.id, MemoryUpdate(status="approved"))
+    assert updated.status == "approved"
+
+    db = get_db(vault)
+    changes = db.execute(
+        "SELECT version, change_type, snapshot FROM memory_history WHERE memory_id=? ORDER BY version",
+        (memory.id,),
+    ).fetchall()
+    assert [row["change_type"] for row in changes] == ["create", "status_change"]
+    assert changes[1]["version"] == 2
