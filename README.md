@@ -1,22 +1,50 @@
+<div align="center">
+
 # ContextLedger
 
-**Git for AI memory.**
+### Git for AI memory.
 
-GPL-3.0 licensed. Python 3.11+. 93 tests passing. CLI, REST API, and MCP server included.
+**Local-first · Human-editable · Versionable · Agent-ready**
 
 [![Tests](https://github.com/zseeker0/ContextLedger/actions/workflows/tests.yml/badge.svg)](https://github.com/zseeker0/ContextLedger/actions/workflows/tests.yml)
 [![CodeQL](https://github.com/zseeker0/ContextLedger/actions/workflows/codeql.yml/badge.svg)](https://github.com/zseeker0/ContextLedger/actions/workflows/codeql.yml)
 [![Lint](https://github.com/zseeker0/ContextLedger/actions/workflows/lint.yml/badge.svg)](https://github.com/zseeker0/ContextLedger/actions/workflows/lint.yml)
+[![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 
-Local-first, human-editable memory infrastructure for AI agents. Searchable, inspectable, versionable project knowledge that survives across sessions and assistants.
+**Persistent project memory for AI agents — stored as Markdown, indexed locally, and accessible through CLI, REST, and MCP.**
 
-> **What “Git for AI memory” means:** ContextLedger aims to make agent memory inspectable and versionable. The current release stores memory as Markdown and indexes it with SQLite; Git-backed memory history and drift checks are planned for v0.2, not included in v0.1.2.
+[Quick Start](#quick-install) · [Demo](#30-second-demo) · [Architecture](#architecture) · [Roadmap](#roadmap)
 
-> ContextLedger is an implementation of the [AI Memory OS](docs/architecture.md) architecture.
+</div>
+
+---
+
+## What is ContextLedger?
+
+AI agents lose context between sessions. Decisions get buried in chat history, project notes drift, and retrieved information can be hard to inspect.
+
+**ContextLedger is the memory layer for AI agents.** It turns project knowledge into a local, human-readable vault that can be searched and served to different assistants.
+
+- **Capture** knowledge from files and supported sources.
+- **Process** raw inputs into linked Markdown notes.
+- **Index** the vault locally with SQLite FTS5.
+- **Search** with BM25 relevance scores.
+- **Serve** memory through a CLI, REST API, or MCP server.
+
+> **Design principle:** Your memory stays on your machine, in files you can read, edit, back up, and version. ContextLedger is not an agent or a hosted memory service.
+
+> **Release scope:** v0.1.2 stores memory as Markdown and indexes it with SQLite. Git-backed memory history and drift checks are planned for v0.2; they are not part of v0.1.2.
+
+<div align="center">
 
 ![ContextLedger Demo](docs/demo.gif)
 
-*What you just saw: initialize a vault, capture a source, process it into linked knowledge, index it in SQLite, search with BM25 scores, check graph health, and diagnose issues — 7 commands, about 30 seconds, zero cloud.*
+<sub>Initialize a vault, capture a source, process linked knowledge, index it, search, inspect graph health, and diagnose issues — seven commands, about 30 seconds, zero cloud.</sub>
+
+</div>
+
+---
 
 ## Quick Install
 
