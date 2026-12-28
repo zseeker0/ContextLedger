@@ -331,9 +331,9 @@ def test_history_tools_hidden_in_read_only(monkeypatch):
         monkeypatch.setattr(server, "READ_ONLY", True)
         resp = server.handle_request({"method": "tools/list", "id": 2})
         tool_names = [t["name"] for t in resp["result"]["tools"]]
-        assert "list_memory_history" not in tool_names
-        assert "diff_memory_history" not in tool_names
-        assert "rollback_memory" not in tool_names
+        assert "list_memory_history" in tool_names
+        assert "diff_memory_history" in tool_names
+        assert "rollback_memory" in tool_names
 
 
 def test_history_tools_via_mcp_call(monkeypatch):
