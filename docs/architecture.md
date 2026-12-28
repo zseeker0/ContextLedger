@@ -1,110 +1,162 @@
-# Architecture
+# ContextLedger Architecture
 
-ContextLedger is a local-first, human-editable memory system for AI agents. Data lives on disk as markdown files in an Obsidian-compatible vault, indexed into SQLite for fast search.
+ContextLedger is a local-first, human-editable memory system for AI agents. Knowledge lives on disk as Markdown in an Obsidian-compatible vault; SQLite provides a fast retrieval index.
 
-## Provider Pipeline
+## System overview
 
+```mermaid
+flowchart TB
+    subgraph Inputs["Knowledge sources"]
+      S1["Local files"]
+      S2["Future providers"]
+    end
+    subgraph Pipeline["ContextLedger pipeline"]
+      C["Capture provider"] --> R["raw/*.md"]
+      R --> P["Processor"]
+      P --> W["wiki/generated/*.md"]
+      P --> H["wiki/hubs/*.md"]
+      W --> X["Indexer"]
+      H --> X
+      X --> DB[("SQLite · FTS5")]
+    end
+    subgraph Access["Ways to use memory"]
+      CLI["CLI"]
+      API["REST API"]
+      MCP["MCP server"]
+      BRIDGE["Context bridge"]
+    end
+    S1 --> C
+    S2 --> C
+    DB --> CLI
+    DB --> API
+    DB --> MCP
+    DB --> BRIDGE
+    style DB fill:#102d46,stroke:#22d3ee,color:#e5f4ff
+    style C fill:#102d46,stroke:#22d3ee,color:#e5f4ff
+    style P fill:#102d46,stroke:#22d3ee,color:#e5f4ff
 ```
+
+**Design principle:** Markdown is the human-owned source of truth. SQLite is a rebuildable index that supports search and graph queries.
+
+## Core lifecycle
+
+1. **Capture** — a provider ingests a source and writes it to `raw/<slug>.md`, including origin and capture-time metadata.
+2. **Process** — the processor reads raw sources, extracts keywords, classifies topic hubs, finds related notes, and writes knowledge notes under `wiki/generated/` and topic maps under `wiki/hubs/`.
+3. **Link** — generated notes connect through wikilinks and hub pages.
+4. **Index** — the indexer scans the vault, parses frontmatter and links, upserts records into SQLite, and rebuilds relationship edges.
+5. **Search and serve** — BM25 full-text search powers the CLI, REST API, MCP tools, and context bridge.
+
+## Provider pipeline
+
+```text
 CLI / API / MCP
-    │
-    ▼
-Capture Provider ─────► RawSource (Pydantic model)
-    │                        │
-    │                   ┌────┘
-    ▼                   ▼
-raw/ directory      processor.py
-                        │
-                    ┌───┴───┐
-                    ▼       ▼
-            wiki/generated/   wiki/hubs/
-            (knowledge note)   (topic MOC)
+      |
+      v
+CaptureProvider.capture(target)
+      |
+      v
+RawSource (title, content, metadata)
+      |
+      +----> raw/ source file
+      |
+      v
+processor.py
+      |
+      +----> wiki/generated/ knowledge notes
+      |
+      +----> wiki/hubs/ topic maps
+      |
+      v
+SQLite index and relationship graph
 ```
 
-- `CaptureProvider` is an abstract base class with a single `capture(target)` method returning a `RawSource` (title, content, metadata).
-- Built-in providers: `file` (reads local files). Additional providers (YouTube, web, etc.) can be added by implementing the interface and registering in `providers/__init__.py`.
-- Raw sources are written to `raw/` with YAML frontmatter tracking origin and capture timestamp.
+- `CaptureProvider` is an abstract base class with a `capture(target)` method returning a `RawSource`.
+- The built-in `file` provider reads local files.
+- Additional providers can implement the same interface and register through `providers/__init__.py`.
+- Raw sources are Markdown files with YAML frontmatter for origin and capture timestamp.
 
-## Processing Flow
+## Data model
 
-1. **Capture** — a provider ingests a source and writes it to `raw/<slug>.md`.
-2. **Process** — the processor reads each raw source, extracts keywords, classifies topic hubs, finds related notes via keyword overlap, and generates a knowledge note in `wiki/generated/<slug>.md`.
-3. **Index** — the indexer scans the entire vault (skipping `.obsidian`, `.git`, etc.), parses frontmatter and wikilinks, upserts rows into SQLite, and rebuilds relationship edges.
-
-## Data Model
-
-### Vault (filesystem)
+### Vault layout
 
 | Path | Purpose |
-|------|---------|
+|---|---|
 | `_index.md` | Vault root index |
 | `00-Inbox/` | Quick captures and bookmarks |
 | `04-Knowledge/` | Reference knowledge |
-| `raw/` | Source materials before processing |
-| `wiki/generated/` | Auto-generated knowledge notes |
-| `wiki/hubs/` | Topic hub MOCs |
-| `data/memory.db` | SQLite database |
+| `raw/` | Source material before processing |
+| `wiki/generated/` | Generated knowledge notes |
+| `wiki/hubs/` | Topic hub maps |
+| `data/memory.db` | SQLite retrieval index |
 
-### SQLite Schema
+### SQLite
+
+The database stores memory records and relationships. Full-text search uses an FTS5 virtual table (`memories_fts`) kept synchronized with triggers.
 
 ```sql
 memories (
-    id          TEXT PRIMARY KEY,
-    type        TEXT,       -- note, project, prompt, code, log, inbox
-    title       TEXT,
-    content     TEXT,
-    source      TEXT,       -- obsidian, manual, etc.
-    importance  INTEGER,
-    tags        TEXT,       -- JSON array
-    created_at  TEXT,
-    updated_at  TEXT,
+    id TEXT PRIMARY KEY,
+    type TEXT,
+    title TEXT,
+    content TEXT,
+    source TEXT,
+    importance INTEGER,
+    tags TEXT,
+    created_at TEXT,
+    updated_at TEXT,
     accessed_at TEXT,
     access_count INTEGER,
-    archived    INTEGER,
-    vault_path  TEXT,
+    archived INTEGER,
+    vault_path TEXT,
     embedding_id TEXT
 );
 
 memory_relationships (
-    id               TEXT PRIMARY KEY,
-    source_id        TEXT REFERENCES memories(id),
-    target_id        TEXT REFERENCES memories(id),
-    relationship_type TEXT,  -- wikilink, hub
-    created_at       TEXT
+    id TEXT PRIMARY KEY,
+    source_id TEXT REFERENCES memories(id),
+    target_id TEXT REFERENCES memories(id),
+    relationship_type TEXT,
+    created_at TEXT
 );
 ```
 
-Full-text search is backed by an FTS5 virtual table (`memories_fts`) kept in sync via triggers.
+## Interfaces
 
-## CLI Design
+| Interface | Purpose | Transport |
+|---|---|---|
+| CLI | Humans, scripts, automation | `memory` command |
+| REST API | Apps and local gateways | HTTP, localhost by default |
+| MCP server | AI agent integration | stdio JSON-RPC |
+| Context bridge | Mobile AI apps | Clipboard workflow |
 
-Entry point: `memory.cli:main` registered via `pyproject.toml` `[project.scripts]`.
+The FastAPI server defaults to `127.0.0.1:9314`. See [API Reference](api.md). The MCP server exposes tools for search, capture, process, index, stats, health, and doctor operations.
 
-Commands are dispatched through argparse subparsers:
+## CLI design
 
-| Command | Function |
-|---------|----------|
-| `init` | Create a new vault |
-| `capture` | Capture a source via a provider |
-| `process` | Process raw sources into knowledge notes |
-| `index` | Index vault into SQLite |
+The entry point is `memory.cli:main`, registered through `pyproject.toml` under `[project.scripts]`. Commands are dispatched through argparse subparsers.
+
+| Command | Purpose |
+|---|---|
+| `init` | Create a vault |
+| `capture` | Capture a source through a provider |
+| `process` | Turn raw sources into knowledge notes |
+| `index` | Index the vault into SQLite |
 | `search` | Full-text search |
-| `health` | Graph connectivity report |
+| `health` | Report graph connectivity |
 | `doctor` | Diagnose vault issues |
-| `serve` | Start REST API server |
-| `mcp` | Start MCP stdio server |
+| `serve` | Start the REST API |
+| `mcp` | Start the MCP stdio server |
 
-## Optional Qdrant
+## Optional semantic search
 
-When `qdrant-client` is installed (`pip install ai-memory-os[qdrant]`), semantic search becomes available via `memory/semantic.py`. Embeddings are generated through a local Ollama instance (`nomic-embed-text`, 768 dimensions) and stored in a Qdrant collection. The doctor command automatically checks Qdrant connectivity.
+When the Qdrant extra is installed, semantic search is available through `memory/semantic.py`. Embeddings are generated through a local Ollama instance (currently documented with `nomic-embed-text`) and stored in a Qdrant collection. The doctor command checks Qdrant connectivity.
 
-## API Server
+## Graph analysis
 
-FastAPI server listening on `127.0.0.1:9314` with bearer-token auth. See `docs/api.md`.
+The graph module resolves `[[wikilinks]]` and Markdown links, then computes connectivity, isolated notes, and component sizes. These metrics power `memory health`.
 
-## MCP Server
+## Security and locality
 
-A stdio-based JSON-RPC 2.0 MCP server exposing search, capture, process, index, stats, health, and doctor tools for AI agent integration.
-
-## Graph Analysis
-
-The `graph.py` module parses all markdown files, resolves `[[wikilinks]]` and markdown links, and builds an undirected graph to compute connectivity, isolated notes, and component sizes. This powers the `memory health` command.
+- The API binds to localhost by default; expose it to a network only with an explicit security configuration.
+- Keep vault files under your control and back them up like other project data.
+- Treat imported source content as untrusted input when connecting external providers or agents.
