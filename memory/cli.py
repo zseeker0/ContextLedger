@@ -221,8 +221,13 @@ def cmd_review(args):
         print(f"\n[{item['id']}] {item['title']}\n{item['preview']}")
 
 
-def _commit_review_history(vault_path: Path, destination: Path, change_type: str) -> None:
-    """Commit only the file for the history entry created by a review transition."""
+def _commit_review_history(
+    vault_path: Path,
+    destination: Path,
+    change_type: str,
+    previous_path: Path | None = None,
+) -> None:
+    """Commit both sides of a review move with its history metadata."""
     db = get_db(vault_path)
     relative_path = destination.relative_to(vault_path).as_posix()
     memory = db.execute(
@@ -237,9 +242,12 @@ def _commit_review_history(vault_path: Path, destination: Path, change_type: str
     ).fetchone()
     if not history:
         return
+    affected_paths = [destination]
+    if previous_path is not None:
+        affected_paths.insert(0, previous_path)
     git_commit_with_history(
         vault_path=vault_path,
-        affected_paths=[destination],
+        affected_paths=affected_paths,
         change_id=history["change_id"],
         memory_id=memory["id"],
         change_type=change_type,
@@ -251,8 +259,9 @@ def _transition(args, target):
     from memory.review import transition
 
     vault_path = args.vault or default_vault_path()
+    previous_path = vault_path / "drafts" / f"{args.id}.md"
     destination = transition(vault_path, args.id, target, getattr(args, "replacement", None))
-    _commit_review_history(vault_path, destination, target)
+    _commit_review_history(vault_path, destination, target, previous_path)
     print(f"{target.title()}: {destination.relative_to(vault_path)}")
 
 
@@ -268,10 +277,12 @@ def cmd_supersede(args):
     from memory.review import transition
 
     vault_path = args.vault or default_vault_path()
+    replacement_source = vault_path / "drafts" / f"{args.replacement}.md"
     replacement_path = transition(vault_path, args.replacement, "approved")
+    superseded_source = vault_path / "approved" / f"{args.id}.md"
     destination = transition(vault_path, args.id, "superseded", args.replacement)
-    _commit_review_history(vault_path, replacement_path, "approved")
-    _commit_review_history(vault_path, destination, "superseded")
+    _commit_review_history(vault_path, replacement_path, "approved", replacement_source)
+    _commit_review_history(vault_path, destination, "superseded", superseded_source)
     print(f"Superseded: {destination.relative_to(vault_path)} -> {args.replacement}")
 
 
