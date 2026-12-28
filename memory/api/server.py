@@ -382,6 +382,8 @@ def rollback_history(
         raise HTTPException(status_code=403, detail="Rollback blocked in read-only mode")
 
     service = HistoryService(db)
+    current_entries = service.get_log(memory_id=memory_id, limit=1)
+    previous_snapshot = current_entries[0].snapshot if current_entries else None
 
     try:
         result = service.rollback(
@@ -409,7 +411,7 @@ def rollback_history(
     git_commit_sha = None
     git_warning = None
     if result.changed:
-        git_commit_sha, git_warning = sync_history_entry(VAULT_PATH, result.entry)
+        git_commit_sha, git_warning = sync_history_entry(VAULT_PATH, result.entry, previous_snapshot=previous_snapshot)
 
     return MutationResponse(
         changed=result.changed,
