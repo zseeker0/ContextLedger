@@ -11,8 +11,8 @@ from pathlib import Path
 
 from memory import config
 from memory.database import get_db
-from memory.drift import check_drift
 from memory.doctor import check as doctor_check
+from memory.drift import check_drift
 from memory.graph import health as graph_health
 from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
 from memory.history_sync import sync_history_entry
