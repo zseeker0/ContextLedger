@@ -8,13 +8,17 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
+        os: [ubuntu-latest, windows-latest]
         python-version: ["3.11", "3.12"]
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
@@ -29,5 +33,20 @@ jobs:
       - name: Run tests
         run: pytest -q
 
-      - name: Smoke test install
-        run: python -m pip install -e .
+      - name: Smoke test install (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          bash ./install.sh
+          "$HOME/.local/bin/memory" --help
+
+      - name: Smoke test install (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy -Scope Process Bypass
+          ./install.ps1
+          & "$HOME/.local/bin/memory.cmd" --help
+
+      - name: Check package and release versions
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: python scripts/check_version.py
