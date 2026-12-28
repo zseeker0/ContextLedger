@@ -383,6 +383,9 @@ def _cmd_history_rollback(args, service, vault_path):
             print("error: no history found for memory", file=sys.stderr)
             return 1
 
+    current_entries = service.get_log(memory_id=args.memory_id, limit=1)
+    previous_snapshot = current_entries[0].snapshot if current_entries else None
+
     if not args.yes:
         diffs = service.diff_versions(args.memory_id, args.expected_version, args.target_version)
 
@@ -422,7 +425,9 @@ def _cmd_history_rollback(args, service, vault_path):
     git_warning = None
 
     if result.changed:
-        git_sha, git_warning = sync_history_entry(Path(vault_path), result.entry)
+        git_sha, git_warning = sync_history_entry(
+            Path(vault_path), result.entry, previous_snapshot=previous_snapshot
+        )
 
     if args.json:
         output = {
