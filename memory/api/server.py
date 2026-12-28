@@ -308,6 +308,10 @@ def list_history(
 ):
     service = HistoryService(db)
     entries = service.get_log(memory_id=memory_id, limit=limit, offset=offset)
+    total = db.execute(
+        "SELECT COUNT(*) FROM memory_history WHERE memory_id = ?",
+        (memory_id,),
+    ).fetchone()[0]
 
     return HistoryListResponse(
         entries=[
@@ -327,7 +331,7 @@ def list_history(
             )
             for e in entries
         ],
-        total=len(entries),
+        total=total,
         limit=limit,
         offset=offset,
     )
