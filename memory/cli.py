@@ -12,6 +12,7 @@ from pathlib import Path
 from memory import config
 from memory.database import get_db
 from memory.doctor import check as doctor_check
+from memory.drift import check_drift
 from memory.graph import health as graph_health
 from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
 from memory.history_sync import sync_history_entry
@@ -86,6 +87,51 @@ def cmd_process(args):
     if not results:
         print("No raw sources to process.")
         return
+
+    if not args.dry_run:
+        # Index first so every generated note has an authoritative history entry
+        # that can be correlated with its Git commit.
+        index_vault(vault_path, apply=True)
+        db = get_db(vault_path)
+        from memory.processor import slugify
+
+        for item in results:
+            if item["action"] == "skip":
+                continue
+            note_rel = item.get("note")
+            if not note_rel:
+                continue
+            memory = db.execute(
+                "SELECT id, title FROM memories WHERE vault_path=? AND archived=0",
+                (note_rel,),
+            ).fetchone()
+            if not memory:
+                print(f"warning: generated note was not indexed: {note_rel}", file=sys.stderr)
+                continue
+            history = db.execute(
+                "SELECT change_id FROM memory_history WHERE memory_id=? ORDER BY version DESC LIMIT 1",
+                (memory["id"],),
+            ).fetchone()
+            if not history:
+                print(f"warning: no history entry for generated note: {note_rel}", file=sys.stderr)
+                continue
+            affected = [
+                vault_path / item["source"],
+                vault_path / note_rel,
+                *[
+                    vault_path / config.HUB_DIR / f"{slugify(hub)}.md"
+                    for hub in item.get("hubs", [])
+                ],
+            ]
+            git_commit_with_history(
+                vault_path=vault_path,
+                affected_paths=affected,
+                change_id=history["change_id"],
+                memory_id=memory["id"],
+                change_type="process",
+                memory_title=memory["title"],
+            )
+
     for r in results:
         if r["action"] == "skip":
             print(f"  skip  {r['source']}")
@@ -94,6 +140,8 @@ def cmd_process(args):
                 f"  {r['action']:<6} {r['source']} -> {r.get('note', '')} [{', '.join(r.get('hubs', []))}]"
             )
     print(f"Processed: {len(results)}")
+    if not args.dry_run:
+        print("Vault files indexed; Git commits created for changed files when the vault is a Git repository.")
 
 
 def cmd_index(args):
@@ -250,6 +298,8 @@ def cmd_history(args):
         return _cmd_history_diff(args, service)
     elif args.history_cmd == "rollback":
         return _cmd_history_rollback(args, service, vault_path)
+    elif args.history_cmd == "check":
+        return _cmd_history_check(args, vault_path)
     else:
         print("error: history command required (list, diff, rollback)", file=sys.stderr)
         return 1
@@ -325,6 +375,28 @@ def _cmd_history_diff(args, service):
 
     return 0
 
+
+
+
+def _cmd_history_check(args, vault_path):
+    """Report vault files that diverge from their latest recorded snapshots."""
+    try:
+        results = check_drift(Path(vault_path), memory_id=args.memory_id)
+    except (OSError, ValueError) as exc:
+        print(f"error: unable to check vault history: {exc}", file=sys.stderr)
+        return 1
+
+    if args.json:
+        print(json.dumps({"results": results, "total": len(results)}, indent=2))
+    elif not results:
+        print("No recorded history found.")
+    else:
+        for item in results:
+            print(f"{item['status']:<20} {item['memory_id']}  {item.get('vault_path') or '(no path)'}")
+            print(f"  {item['message']}")
+        drifted = sum(item["status"] != "clean" for item in results)
+        print(f"Checked: {len(results)} | Issues: {drifted}")
+    return 1 if any(item["status"] != "clean" for item in results) else 0
 
 
 def _restore_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
@@ -555,6 +627,10 @@ def main():
     history_diff.add_argument("version_a", type=int, help="First version")
     history_diff.add_argument("version_b", type=int, help="Second version")
     history_diff.add_argument("--json", action="store_true")
+
+    history_check = history_sub.add_parser("check", help="Check vault files against recorded history")
+    history_check.add_argument("memory_id", nargs="?", help="Optional memory ID")
+    history_check.add_argument("--json", action="store_true")
 
     history_rollback = history_sub.add_parser("rollback", help="Rollback to a version")
     history_rollback.add_argument("memory_id", help="Memory ID")
