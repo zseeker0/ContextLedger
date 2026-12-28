@@ -22,25 +22,28 @@
 
 ## What is ContextLedger?
 
-AI agents lose context between sessions. Decisions get buried in chat history, project notes drift, and retrieved information can be hard to inspect.
+Think of ContextLedger as a **well-organized notebook for your projects** — one that you and your AI assistant can use.
 
-**ContextLedger is the memory layer for AI agents.** It turns project knowledge into a local, human-readable vault that can be searched and served to different assistants.
+When you work on something over days, weeks, or months, useful information gets scattered across notes, files, and conversations. ContextLedger gives that information one organized home, so you can find it again instead of explaining everything from the beginning.
 
-- **Capture** knowledge from files and supported sources.
-- **Process** raw inputs into linked Markdown notes.
-- **Index** the vault locally with SQLite FTS5.
-- **Search** with BM25 relevance scores.
-- **Serve** memory through a CLI, REST API, or MCP server.
+With ContextLedger, you can:
 
-> **Design principle:** Your memory stays on your machine, in files you can read, edit, back up, and version. ContextLedger is not an agent or a hosted memory service.
+- **Save** useful notes, files, and project information.
+- **Organize** related information so it is easier to follow.
+- **Find** what you need when you need it.
+- **Pick up where you left off** with help from an AI assistant.
 
-> **Release scope:** v0.1.2 stores memory as Markdown and indexes it with SQLite. Git-backed memory history and drift checks are planned for v0.2; they are not part of v0.1.2.
+Your information stays in files on your own device. You can read it, edit it, and keep control of it. ContextLedger is designed to work with different AI assistants rather than locking your notes into one service.
+
+**You do not need to understand the technology behind it to understand the idea: keep your project knowledge in one place, and make it easy to find again.**
+
+> **What is available today:** ContextLedger saves information as editable Markdown files and makes it searchable on your device. Some advanced features, such as built-in version history and automatic checks for outdated notes, are planned for a future release.
 
 <div align="center">
 
 ![ContextLedger Demo](docs/demo.gif)
 
-<sub>Initialize a vault, capture a source, process linked knowledge, index it, search, inspect graph health, and diagnose issues — seven commands, about 30 seconds, zero cloud.</sub>
+<sub>See the basic workflow: create a notebook, add information, organize it, search it, and check that everything is in order.</sub>
 
 </div>
 
