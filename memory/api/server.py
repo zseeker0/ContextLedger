@@ -19,6 +19,7 @@ from memory import config
 from memory.crud import archive, create, get, get_stats, update
 from memory.database import get_db, init_db
 from memory.entity import extract_entities
+from memory.history_sync import sync_history_entry
 from memory.history import (
     DeletedMemoryError,
     HistoryService,
@@ -405,6 +406,11 @@ def rollback_history(
             },
         )
 
+    git_commit_sha = None
+    git_warning = None
+    if result.changed:
+        git_commit_sha, git_warning = sync_history_entry(VAULT_PATH, result.entry)
+
     return MutationResponse(
         changed=result.changed,
         entry=HistoryEntryResponse(
@@ -421,6 +427,6 @@ def rollback_history(
             rolled_back_from_history_id=result.entry.rolled_back_from_history_id,
             created_at=result.entry.created_at,
         ),
-        git_commit_sha=None,
-        git_warning=None,
+        git_commit_sha=git_commit_sha,
+        git_warning=git_warning,
     )
