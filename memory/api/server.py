@@ -11,7 +11,6 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -20,8 +19,8 @@ from memory import config
 from memory.crud import archive, create, get, get_stats, update
 from memory.database import get_db, init_db
 from memory.entity import extract_entities
-from memory.indexer import index_vault
 from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
+from memory.indexer import index_vault
 from memory.models import (
     HistoryEntryResponse,
     HistoryListResponse,
