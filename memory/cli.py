@@ -150,9 +150,36 @@ def cmd_index(args):
     stats = index_vault(vault_path, apply=apply)
     print(f"Files: {stats['files']}")
     if apply:
+        committed = 0
+        db = get_db(vault_path)
+        for item in stats["results"]:
+            memory_id = item.get("id")
+            if not memory_id:
+                continue
+            history = db.execute(
+                "SELECT change_id FROM memory_history WHERE memory_id=? ORDER BY version DESC LIMIT 1",
+                (memory_id,),
+            ).fetchone()
+            if not history:
+                print(
+                    f"warning: no history entry for indexed note: {item.get('title', memory_id)}",
+                    file=sys.stderr,
+                )
+                continue
+            commit_sha = git_commit_with_history(
+                vault_path=vault_path,
+                affected_paths=[vault_path / item["path"]],
+                change_id=history["change_id"],
+                memory_id=memory_id,
+                change_type="index",
+                memory_title=item["title"],
+            )
+            if commit_sha:
+                committed += 1
         print(f"Total memories: {stats.get('total_memories', 'N/A')}")
         print(f"Relationships rebuilt: {stats.get('relationships', 0)}")
         print(f"Archived stale paths: {stats.get('archived', 0)}")
+        print(f"Git commits created: {committed} (changed indexed files only; current branch)")
     else:
         new = sum(1 for r in stats["results"] if not r["existing"])
         print(f"Not in DB: {new}/{stats['files']}")
