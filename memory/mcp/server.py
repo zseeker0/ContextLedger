@@ -398,6 +398,8 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
             }
 
         try:
+            current_entries = service.get_log(memory_id=params["memory_id"], limit=1)
+            previous_snapshot = current_entries[0].snapshot if current_entries else None
             result = service.rollback(
                 memory_id=params["memory_id"],
                 target_version=params["target_version"],
@@ -411,7 +413,9 @@ def handle_history_tools(method: str, params: dict, vault_path: Path, read_only:
             from memory.history_sync import sync_history_entry
 
             git_sha, git_warning = (
-                sync_history_entry(vault_path, result.entry) if result.changed else (None, None)
+                sync_history_entry(vault_path, result.entry, previous_snapshot=previous_snapshot)
+                if result.changed
+                else (None, None)
             )
             return {
                 "content": [
