@@ -10,11 +10,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
 
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
@@ -29,5 +32,33 @@ jobs:
       - name: Run tests
         run: pytest -q
 
-      - name: Smoke test install
-        run: python -m pip install -e .
+      - name: Smoke test Linux installer
+        run: |
+          bash ./install.sh
+          "$HOME/.local/bin/memory" --help
+
+      - name: Check package and release versions
+        if: matrix.python-version == '3.12'
+        run: python scripts/check_version.py
+
+  windows-install:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Smoke test Windows installer
+        shell: pwsh
+        run: |
+          Set-ExecutionPolicy -Scope Process Bypass
+          ./install.ps1
+          & "$HOME/.local/bin/memory.cmd" --help

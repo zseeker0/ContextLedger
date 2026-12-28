@@ -13,7 +13,50 @@ cd ContextLedger
 memory --help
 ```
 
-The installer creates an isolated environment and places the `memory` command in `~/.local/bin`. If the command is not found, follow [the PATH troubleshooting step](#-localbin-not-on-path).
+### Windows 10/11 (PowerShell)
+
+Install Git and Python 3.11 or newer, then run PowerShell (no administrator rights required):
+
+```powershell
+git clone https://github.com/zseeker0/ContextLedger.git
+Set-Location ContextLedger
+Set-ExecutionPolicy -Scope Process Bypass
+.\install.ps1
+memory --help
+memory init "$HOME\my-vault"
+```
+
+The installer creates an isolated virtual environment at `$env:LOCALAPPDATA\ContextLedger\venv`, installs runtime dependencies, and creates `memory.cmd` in `$HOME\.local\bin`. It adds that directory to your user PATH. Restart the terminal if `memory` is not found immediately. The Windows installer installs the `memory` CLI; the `cl-context` clipboard helper is currently documented for Unix-like environments only.
+
+### Linux
+
+On Ubuntu/Debian, install Python and venv support if needed:
+
+```bash
+sudo apt update
+sudo apt install -y git python3 python3-venv
+```
+
+Then run the Linux installer above. Python 3.11+ is required.
+
+### Developer/test setup (all platforms)
+
+From the repository root, create an environment and install the development extras:
+
+```bash
+python -m venv .venv
+# Linux/macOS
+. .venv/bin/activate
+# Windows PowerShell: .\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -e ".[dev]"
+python -m pytest -q
+python -m ruff check memory/
+```
+
+If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process Bypass` for the current session, or invoke `.venv\Scripts\python.exe -m pip ...` directly without activation.
+
+On Linux and Termux, the installer creates an isolated environment and places the `memory` command in `~/.local/bin`. If the command is not found, follow [the PATH troubleshooting step](#-localbin-not-on-path).
 
 ## Create a vault
 
@@ -217,6 +260,10 @@ pkg install termux-api
 1. Ensure you have enough free storage (`df -h`)
 2. Try increasing swap if available
 3. Verify build tools: `rustc --version && clang --version`
+
+## Versioning and releases
+
+The latest published stable release is shown in the README under **Current Release**. The default `main` branch is development code and may report a `0.2.0.devN` package version; it is not a stable release. For reproducible installs, use the latest versioned release/tag. CI checks that the README release label matches the newest Git tag and that `main` is marked as a development version.
 
 ## Upgrading
 

@@ -59,7 +59,19 @@ cd ContextLedger
 ./install.sh
 ```
 
-The installer creates an isolated virtual environment under `~/.local/share/contextledger/venv` and installs the `memory` and `cl-context` commands under `~/.local/bin`. If your shell cannot find `memory`, add `~/.local/bin` to your PATH as described in the [quickstart](docs/quickstart.md#-localbin-not-on-path).
+**Windows 10/11 (PowerShell):**
+
+```powershell
+git clone https://github.com/zseeker0/ContextLedger.git
+Set-Location ContextLedger
+Set-ExecutionPolicy -Scope Process Bypass
+.\install.ps1
+memory --help
+```
+
+The PowerShell installer creates an isolated environment under `%LOCALAPPDATA%\ContextLedger\venv` and adds `%USERPROFILE%\.local\bin` to your user PATH. Restart an existing terminal if it does not pick up the PATH change.
+
+On Linux and Termux, the installer creates an isolated virtual environment under `~/.local/share/contextledger/venv` and installs the `memory` and `cl-context` commands under `~/.local/bin`. If your shell cannot find `memory`, add `~/.local/bin` to your PATH as described in the [quickstart](docs/quickstart.md#-localbin-not-on-path).
 
 **Termux (Android):** Install build prerequisites first, then see [docs/quickstart.md](docs/quickstart.md#termux-android) for full instructions:
 
@@ -105,7 +117,7 @@ Not an agent — the memory layer agents use.
 
 ## Current Release
 
-**v0.1.2** — first working release.
+**v0.1.3** — latest published release. The `main` branch is unreleased development code (`0.2.0.dev0`).
 
 | Capability | Status |
 |------------|--------|
@@ -118,9 +130,9 @@ Not an agent — the memory layer agents use.
 | Graph health metrics | working |
 | REST API (FastAPI) | working |
 | MCP server (stdio) | working |
-| 93 tests passing | verified |
+| Automated test suite | verified in CI |
 
-**Next:** v0.2 adds Git-backed memory history and drift checks.
+**Next:** v0.2 adds Git-backed memory history and drift checks. Install the latest stable release from GitHub Releases; `main` may contain unreleased changes.
 
 ## Integration Surface
 
@@ -185,7 +197,7 @@ vault/
 
 | Version | Focus | Status |
 |---------|-------|--------|
-| **v0.1.2** | Core loop: capture, process, index, search, serve | released |
+| **v0.1.3** | Core loop: capture, process, index, search, serve | released |
 | **v0.2** | Git-backed memory history and drift checks | planned |
 | **v0.3** | Retrieval explainability and provenance | planned |
 
@@ -208,7 +220,7 @@ Every release includes tests, demo updates, and docs updates.
 pytest -q
 ```
 
-93 tests covering CLI, API, MCP, search, graph, processor, and integration.
+Automated tests cover CLI, API, MCP, search, graph, processor, and integration.
 
 ## Documentation
 
