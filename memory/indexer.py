@@ -125,6 +125,7 @@ def index_file(vault_path: Path, rel_path: str, apply: bool) -> dict:
             "id": result.id,
             "title": title,
             "type": mtype,
+            "path": rel_path,
         }
     existing = (
         get_db(vault_path)
