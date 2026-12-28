@@ -303,6 +303,7 @@ def list_history(
     memory_id: str,
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
+    _=Depends(verify_token),
     db: sqlite3.Connection = Depends(_get_db),
 ):
     service = HistoryService(db)
@@ -337,6 +338,7 @@ def diff_history(
     memory_id: str,
     a: int = Query(..., ge=1),
     b: int = Query(..., ge=1),
+    _=Depends(verify_token),
     db: sqlite3.Connection = Depends(_get_db),
 ):
     service = HistoryService(db)
@@ -357,6 +359,7 @@ def rollback_history(
     memory_id: str,
     request: RollbackRequest,
     idempotency_key: str | None = Header(None),
+    _=Depends(verify_token),
     db: sqlite3.Connection = Depends(_get_db),
     read_only: bool = Depends(get_read_only),
 ):
