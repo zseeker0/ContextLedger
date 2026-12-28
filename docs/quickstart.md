@@ -101,12 +101,14 @@ memory --vault ~/my-vault process
 memory --vault ~/my-vault index --apply
 ```
 
-Indexing updates the local SQLite database and its history; it does not modify
-Markdown files, so it does not create a Git commit by itself. The processing
-command does change Markdown files. After processing, ContextLedger indexes
-the results and attempts a path-limited Git commit for the source, generated
-note, and related hub files when the vault is a Git repository. Unrelated
-staged changes are kept out of that commit.
+Indexing updates the local SQLite database and its history. When the vault is
+a Git repository, `memory index --apply` also attempts path-limited commits
+for indexed Markdown files that have changes. Processing changes Markdown
+files too; ContextLedger indexes the results and commits the source, generated
+note, and related hub files. Commits are made on the current branch. Unrelated
+staged files are kept out of those commits. Git is optional; without a Git
+repository, processing and indexing still work normally. Use `--dry-run` to
+preview indexing without creating commits.
 
 ## Search
 
