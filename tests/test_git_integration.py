@@ -121,3 +121,61 @@ def test_commit_failure_returns_none(git_repo):
 
     # Should return None, not raise
     assert sha is None
+
+
+def test_commit_review_move_tracks_source_and_destination(git_repo):
+    """A review move commits both the deleted source and new destination."""
+    source = git_repo / "drafts" / "note.md"
+    destination = git_repo / "approved" / "note.md"
+    source.parent.mkdir()
+    source.write_text("draft")
+    subprocess.run(["git", "add", "--", "drafts/note.md"], cwd=git_repo, check=True)
+    subprocess.run(["git", "commit", "-m", "Add draft"], cwd=git_repo, check=True)
+
+    source.unlink()
+    destination.parent.mkdir()
+    destination.write_text("approved")
+    unrelated = git_repo / "unrelated.txt"
+    unrelated.write_text("keep out of commit")
+    subprocess.run(["git", "add", "--", "unrelated.txt"], cwd=git_repo, check=True)
+
+    sha = git_commit_with_history(
+        vault_path=git_repo,
+        affected_paths=[source, destination],
+        change_id="review-move-1",
+        memory_id="mem-review",
+        change_type="approved",
+        memory_title="Review Move",
+    )
+
+    assert sha is not None
+    changed = subprocess.run(
+        ["git", "show", "--pretty=", "--name-status", "HEAD"],
+        cwd=git_repo, capture_output=True, text=True, check=True,
+    ).stdout
+    assert "drafts/note.md" in changed
+    assert "approved/note.md" in changed
+    assert "unrelated.txt" not in changed
+    staged = subprocess.run(
+        ["git", "diff", "--cached", "--name-only"],
+        cwd=git_repo, capture_output=True, text=True, check=True,
+    ).stdout
+    assert "unrelated.txt" in staged
+
+
+def test_commit_rejects_paths_outside_vault(git_repo):
+    """Git integration must never accept an affected path outside the vault."""
+    outside = git_repo.parent / "outside.md"
+    outside.write_text("outside")
+    try:
+        sha = git_commit_with_history(
+            vault_path=git_repo,
+            affected_paths=[outside],
+            change_id="unsafe-path",
+            memory_id="mem-unsafe",
+            change_type="update",
+            memory_title="Unsafe",
+        )
+        assert sha is None
+    finally:
+        outside.unlink(missing_ok=True)
