@@ -19,7 +19,6 @@ from memory import config
 from memory.crud import archive, create, get, get_stats, update
 from memory.database import get_db, init_db
 from memory.entity import extract_entities
-from memory.history_sync import sync_history_entry
 from memory.history import (
     DeletedMemoryError,
     HistoryService,
