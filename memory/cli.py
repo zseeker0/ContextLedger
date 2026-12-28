@@ -356,6 +356,23 @@ def _restore_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
             os.unlink(temp_name)
     return destination
 
+
+def _remove_vault_snapshot(vault_path: Path, snapshot: dict) -> Path | None:
+    """Remove the Markdown file represented by a tombstone snapshot safely."""
+    relative_path = snapshot.get("vault_path")
+    if not relative_path:
+        return None
+    root = Path(vault_path).resolve()
+    destination = (root / relative_path).resolve()
+    try:
+        destination.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Snapshot vault_path escapes the vault directory") from exc
+    if destination.is_file():
+        destination.unlink()
+    return destination
+
+
 def _cmd_history_rollback(args, service, vault_path):
     if args.expected_version is None:
         entries = service.get_log(memory_id=args.memory_id, limit=1)
@@ -405,9 +422,12 @@ def _cmd_history_rollback(args, service, vault_path):
 
     if result.changed and result.entry.snapshot.get("vault_path"):
         try:
-            vault_file = _restore_vault_snapshot(Path(vault_path), result.entry.snapshot)
+            if result.entry.snapshot.get("deleted"):
+                vault_file = _remove_vault_snapshot(Path(vault_path), result.entry.snapshot)
+            else:
+                vault_file = _restore_vault_snapshot(Path(vault_path), result.entry.snapshot)
         except (OSError, ValueError) as exc:
-            print(f"error: database rollback succeeded but vault restore failed: {exc}", file=sys.stderr)
+            print(f"error: database rollback succeeded but vault synchronization failed: {exc}", file=sys.stderr)
             return 3
 
         if vault_file is not None:
