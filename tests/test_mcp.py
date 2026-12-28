@@ -318,7 +318,7 @@ def test_history_tools_in_tools_list(monkeypatch):
         tool_names = [t["name"] for t in resp["result"]["tools"]]
         assert "list_memory_history" in tool_names
         assert "diff_memory_history" in tool_names
-        assert "rollback_memory" not in tool_names
+        assert "rollback_memory" in tool_names
 
 
 def test_history_tools_hidden_in_read_only(monkeypatch):
@@ -333,7 +333,7 @@ def test_history_tools_hidden_in_read_only(monkeypatch):
         tool_names = [t["name"] for t in resp["result"]["tools"]]
         assert "list_memory_history" in tool_names
         assert "diff_memory_history" in tool_names
-        assert "rollback_memory" in tool_names
+        assert "rollback_memory" not in tool_names
 
 
 def test_history_tools_via_mcp_call(monkeypatch):
