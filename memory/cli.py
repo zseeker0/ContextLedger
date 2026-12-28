@@ -14,6 +14,7 @@ from memory.database import get_db
 from memory.doctor import check as doctor_check
 from memory.graph import health as graph_health
 from memory.history import HistoryService, MemoryNotFoundError, VersionConflictError
+from memory.history_sync import sync_history_entry
 from memory.indexer import index_vault
 from memory.processor import process_all, process_source
 from memory.providers import get as get_provider
@@ -420,27 +421,8 @@ def _cmd_history_rollback(args, service, vault_path):
     git_sha = None
     git_warning = None
 
-    if result.changed and result.entry.snapshot.get("vault_path"):
-        try:
-            if result.entry.snapshot.get("deleted"):
-                vault_file = _remove_vault_snapshot(Path(vault_path), result.entry.snapshot)
-            else:
-                vault_file = _restore_vault_snapshot(Path(vault_path), result.entry.snapshot)
-        except (OSError, ValueError) as exc:
-            print(f"error: database rollback succeeded but vault synchronization failed: {exc}", file=sys.stderr)
-            return 3
-
-        if vault_file is not None:
-            git_sha = git_commit_with_history(
-                vault_path=Path(vault_path),
-                affected_paths=[vault_file],
-                change_id=result.entry.change_id,
-                memory_id=args.memory_id,
-                change_type="rollback",
-                memory_title=result.entry.snapshot["title"],
-            )
-            if git_sha is None:
-                git_warning = "git commit failed, database change preserved"
+    if result.changed:
+        git_sha, git_warning = sync_history_entry(Path(vault_path), result.entry)
 
     if args.json:
         output = {
