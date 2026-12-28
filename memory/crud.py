@@ -108,6 +108,18 @@ def update(vault_path: Path, mid: str, m: MemoryUpdate) -> Optional[MemoryRespon
     existing = db.execute("SELECT * FROM memories WHERE id=? AND archived=0", (mid,)).fetchone()
     if not existing:
         return None
+    if "status" in getattr(m, "model_fields_set", set()) and m.status != existing["status"]:
+        HistoryService(db).change_status(
+            memory_id=mid,
+            new_status=m.status,
+            expected_version=_current_history_version(db, mid),
+            actor_type="system",
+            executed_by="crud.update",
+            reason="Status changed through the public CRUD interface",
+        )
+        existing = db.execute("SELECT * FROM memories WHERE id=? AND archived=0", (mid,)).fetchone()
+        if not existing:
+            return None
     fields = {}
     for field in ("type", "title", "content", "source", "importance", "vault_path"):
         val = getattr(m, field, None)
