@@ -114,6 +114,7 @@ def git_commit_with_history(
     Uses git commit --only for isolation. Preserves pre-existing staged changes.
     """
     try:
+        root = Path(vault_path).resolve()
         # Check if git is available
         result = subprocess.run(
             ["git", "rev-parse", "--git-dir"],
