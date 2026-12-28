@@ -1,8 +1,8 @@
 from pathlib import Path
 
 from memory.database import _local, get_db
-from memory.history import HistoryService
 from memory.drift import check_drift
+from memory.history import HistoryService
 from memory.vault import init_vault
 
 
