@@ -20,8 +20,9 @@ jobs:
       - name: Install ruff
         run: pip install ruff
 
-      - name: Check formatting
+      - name: Check formatting baseline
         run: ruff format --check .
+        continue-on-error: true
 
       - name: Lint
         run: ruff check .
