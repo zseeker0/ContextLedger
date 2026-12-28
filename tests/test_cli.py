@@ -427,12 +427,10 @@ def test_cmd_search_keeps_approved_as_default(capsys):
 
 
 def test_history_check_reports_vault_drift(capsys):
-    from memory.drift import check_drift
-
     vp, tmp = _vault()
     note = vp / "04-Knowledge" / "tracked.md"
     note.write_text("# Original", encoding="utf-8")
-    svc = _create_mem(vp)
+    _create_mem(vp)
     # The helper memory snapshot in this test points at test.md; create that exact path.
     tracked = vp / "test.md"
     tracked.write_text("Body", encoding="utf-8")
