@@ -27,7 +27,10 @@ def sync_history_entry(vault_path: Path, entry) -> tuple[str | None, str | None]
     as a warning and does not undo the already-committed history mutation.
     """
     snapshot = entry.snapshot
-    destination = _snapshot_path(vault_path, snapshot)
+    try:
+        destination = _snapshot_path(vault_path, snapshot)
+    except ValueError as exc:
+        return None, f"database history committed but vault synchronization failed: {exc}"
     if destination is None:
         return None, None
 
