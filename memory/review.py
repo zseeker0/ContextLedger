@@ -7,11 +7,11 @@ from pathlib import Path
 
 import yaml
 
+from memory.crud import update as update_memory
 from memory.database import get_db
 from memory.history import HistoryService
 from memory.indexer import index_vault, parse_frontmatter
 from memory.models import MemoryUpdate
-from memory.crud import update as update_memory
 
 VALID_STATES = {"draft", "approved", "rejected", "superseded"}
 STATE_DIRS = {
