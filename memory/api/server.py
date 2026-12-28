@@ -26,6 +26,7 @@ from memory.history import (
     MemoryNotFoundError,
     VersionConflictError,
 )
+from memory.history_sync import sync_history_entry
 from memory.indexer import index_vault
 from memory.models import (
     HistoryEntryResponse,
