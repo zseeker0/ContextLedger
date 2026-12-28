@@ -105,7 +105,7 @@ def get(vault_path: Path, mid: str) -> Optional[MemoryResponse]:
 
 def update(vault_path: Path, mid: str, m: MemoryUpdate) -> Optional[MemoryResponse]:
     db = get_db(vault_path)
-    existing = db.execute("SELECT * FROM memories WHERE id=?", (mid,)).fetchone()
+    existing = db.execute("SELECT * FROM memories WHERE id=? AND archived=0", (mid,)).fetchone()
     if not existing:
         return None
     fields = {}
