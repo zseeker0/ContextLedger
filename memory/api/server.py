@@ -1,5 +1,6 @@
 """FastAPI REST server for ContextLedger."""
 
+import hmac
 import json
 import logging
 import logging.handlers
@@ -91,14 +92,22 @@ _log = get_logger()
 
 
 def verify_token(authorization: str = Header(None)) -> str:
+    """Require a configured, non-empty bearer token; never fail open."""
     token_path = config.TOKEN_PATH
-    if not token_path.exists():
-        return "no-token-configured"
-    expected = token_path.read_text().strip()
+    try:
+        expected = token_path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError as exc:
+        raise HTTPException(503, "API authentication is not configured") from exc
+    except OSError as exc:
+        raise HTTPException(503, "API authentication is unavailable") from exc
+
+    if not expected:
+        raise HTTPException(503, "API authentication is not configured")
     if authorization is None:
         raise HTTPException(401, "Missing Authorization header")
+
     scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or token != expected:
+    if scheme.lower() != "bearer" or not token or not hmac.compare_digest(token, expected):
         raise HTTPException(401, "Invalid token")
     return token
 
@@ -120,12 +129,17 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="ContextLedger API", version="0.1.0", lifespan=lifespan)
+_cors_origins = [
+    origin.strip()
+    for origin in os.environ.get("MEMORY_CORS_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+ ]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
 )
 
 
