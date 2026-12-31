@@ -46,8 +46,13 @@ def clear_db():
 
 
 @pytest.fixture
-def client():
-    return TestClient(app)
+def client(tmp_path, monkeypatch):
+    from memory import config
+
+    token_file = tmp_path / "api-token"
+    token_file.write_text("test-secret", encoding="utf-8")
+    monkeypatch.setattr(config, "TOKEN_PATH", token_file)
+    return TestClient(app, headers={"Authorization": "Bearer test-secret"})
 
 
 def test_health(client):

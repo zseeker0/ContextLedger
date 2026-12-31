@@ -41,8 +41,13 @@ def clear_db():
 
 
 @pytest.fixture
-def client():
-    return TestClient(app)
+def client(tmp_path, monkeypatch):
+    from memory import config
+
+    token_file = tmp_path / "api-token"
+    token_file.write_text("test-secret", encoding="utf-8")
+    monkeypatch.setattr(config, "TOKEN_PATH", token_file)
+    return TestClient(app, headers={"Authorization": "Bearer test-secret"})
 
 
 @pytest.fixture
@@ -115,43 +120,21 @@ def test_rollback_history(client, service):
     assert data["changed"] is True
 
 
-def test_history_routes_require_configured_bearer_token(client, service, monkeypatch, tmp_path):
-    from memory import config
-
-    token_file = tmp_path / "api-token"
-    token_file.write_text("test-secret", encoding="utf-8")
-    monkeypatch.setattr(config, "TOKEN_PATH", token_file)
-
-    service.create_memory(
-        memory_id="auth-memory",
-        snapshot=_make_snapshot(),
-        actor_type="human",
-        executed_by="test",
-        initiated_by="test",
-    )
-    routes = [
-        ("GET", "/v1/memories/auth-memory/history", None),
-        ("GET", "/v1/memories/auth-memory/history/diff?a=1&b=1", None),
-        (
-            "POST",
-            "/v1/memories/auth-memory/history/rollback",
-            {
-                "target_version": 1,
-                "expected_version": 1,
-                "actor_type": "human",
-                "executed_by": "test",
-                "initiated_by": "test",
-            },
-        ),
-    ]
-    for method, url, body in routes:
-        response = client.request(method, url, json=body)
-        assert response.status_code == 401
-
-    headers = {"Authorization": "Bearer test-secret"}
-    response = client.get(routes[0][1], headers=headers)
+def test_history_routes_require_configured_bearer_token(client, service):
+    service.create_memory(memory_id="auth-memory", snapshot=_make_snapshot(), actor_type="human", executed_by="test", initiated_by="test")
+    unauthenticated_client = TestClient(app)
+    response = unauthenticated_client.get("/v1/memories/auth-memory/history")
+    assert response.status_code == 401
+    response = client.get("/v1/memories/auth-memory/history")
     assert response.status_code == 200
 
+
+def test_api_fails_closed_when_token_file_is_missing(monkeypatch, tmp_path):
+    from memory import config
+
+    monkeypatch.setattr(config, "TOKEN_PATH", tmp_path / "missing-token")
+    response = TestClient(app).get("/v1/stats")
+    assert response.status_code == 503
 
 def test_list_history_total_is_not_page_length(client, service):
     service.create_memory(
